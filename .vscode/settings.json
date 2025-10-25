@@ -4,4 +4,5 @@
         "gdt.h": "c",
         "keyboard.h": "c"
     },
+    "makefile.configureOnOpen": false,
 }

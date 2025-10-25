@@ -6,7 +6,7 @@
 #include "header/driver/framebuffer.h"
 #include "header/cpu/interrupt.h"
 #include "header/driver/keyboard.h"
-
+#include "header/driver/disk.h" 
 extern void load_gdt(struct GDTR* gdtr);
 
 // Helper mencari karakter terakhir pada suatu baris
