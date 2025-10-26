@@ -43,3 +43,37 @@ void *memmove(void *dest, const void *src, size_t n) {
 
     return dest;
 }
+
+char *strcpy(char *dest, const char *src) {
+    char *ptr = dest;
+    while (*src != '\0') {
+        *ptr++ = *src++;
+    }
+    *ptr = '\0';
+    return dest;
+}
+
+char *strcat(char *dest, const char *src) {
+    char *ptr = dest;
+    
+    // Cari akhir string dest
+    while (*ptr != '\0') {
+        ptr++;
+    }
+    
+    // Salin src ke akhir dest
+    while (*src != '\0') {
+        *ptr++ = *src++;
+    }
+    *ptr = '\0';
+    
+    return dest;
+}
+
+size_t strlen(const char *str) {
+    size_t len = 0;
+    while (str[len] != '\0') {
+        len++;
+    }
+    return len;
+}
