@@ -7,11 +7,18 @@
 #include "header/cpu/interrupt.h"
 #include "header/driver/keyboard.h"
 #include "header/driver/disk.h"
-#include "header/filesystem/ext2.h"
-#include "header/stdlib/string.h"
+#include "header/driver/paging.h" 
 
 extern void load_gdt(struct GDTR* gdtr);
 extern struct EXT2Superblock superblock;
+
+void fb_print(uint8_t row, uint8_t col, char *str) {
+    while (*str) {
+        framebuffer_write(row, col++, *str, 0xF, 0);
+        str++;
+    }
+}
+
 
 // Helper mencari karakter terakhir pada suatu baris
 uint8_t find_last_col_in_row(uint8_t row) {
@@ -52,154 +59,65 @@ void kernel_setup(void) {
     load_gdt(&_gdt_gdtr);
     pic_remap();
     initialize_idt();
-    
+    activate_keyboard_interrupt();
+
     framebuffer_clear();
     framebuffer_set_cursor(0, 0);
-    
-    uint8_t row_test = 0;
-    int8_t err_code;
 
-    // 1. Test Disk Driver
-    uint8_t write_buffer[512];
-    uint8_t read_buffer[512];
-    for (int i = 0; i < 512; i++) { write_buffer[i] = i % 16; }
-    write_blocks(write_buffer, 100, 1);
-    read_blocks(read_buffer, 100, 1);
-    bool disk_test_passed = memcmp(write_buffer, read_buffer, 512) == 0;
-    write_status(row_test++, "1. DISK DRIVER R/W TEST", disk_test_passed);
+    // ================= PAGING TEST ======================
+    void *test_virtual = (void *)0x40000000;  // Virtual address bebas (1GB)
 
-    // 2. Test FS Initializer (akan load sample-image.bin)
-    initialize_filesystem_ext2(); 
-    
-    bool init_test_passed = (superblock.s_magic == EXT2_SUPER_MAGIC);
-    
-    char magic_msg[50];
-    if (init_test_passed) {
-        strcpy(magic_msg, "2. FS INIT: MAGIC OK");
-    } else {
-        strcpy(magic_msg, "2. FS INIT: BAD MAGIC=");
-        char temp[20];
-        hex_to_string(superblock.s_magic, temp);
-        strcat(magic_msg, temp);
-    }
-    write_status(row_test++, magic_msg, init_test_passed);
-    
-    // Stop jika init gagal
-    if (!init_test_passed) {
-        write_status(row_test++, "FS INIT FAILED - STOPPING", false);
-        while(1);
-    }
-    
-    // --- 3. Uji CRUD: Read Directory (Root '/') ---
-    uint8_t dir_buffer[2 * BLOCK_SIZE];
-    struct EXT2DriverRequest root_dir_request = {
-        .buf = dir_buffer,
-        .name = (char*) "/",
-        .name_len = 1,
-        .parent_inode = 1,
-        .buffer_size = 2 * BLOCK_SIZE,
-    };
-    err_code = read_directory(&root_dir_request);
-    
-    bool dir_read_passed = (err_code == 0);
-    write_status(row_test++, "3. READ DIR (Root /) TEST", dir_read_passed);
+    if (paging_allocate_check(PAGE_FRAME_SIZE))
+        fb_print(0, 0, "CHECK MEMORY: OK");
+    else
+        fb_print(0, 0, "CHECK MEMORY: FAIL");
 
-    // --- 4. Test: Cari folder1 yang SUDAH ADA di sample-image.bin ---
-    uint32_t folder1_inode = find_entry_in_dir(1, "folder1", 7);
-    
-    char debug_msg[50];
-    strcpy(debug_msg, "4. FIND folder1 inode=");
-    char temp[10];
-    hex_to_string(folder1_inode, temp);
-    strcat(debug_msg, temp);
-    write_status(row_test++, debug_msg, folder1_inode != 0);
+    if (paging_allocate_user_page_frame(&_paging_kernel_page_directory, test_virtual))
+        fb_print(1, 0, "ALLOC PAGE: SUCCESS");
+    else
+        fb_print(1, 0, "ALLOC PAGE: FAIL");
 
-    // --- 5. Test: Baca file tpazolite yang SUDAH ADA ---
-    bool file_read_passed = false;
-    if (folder1_inode != 0) {
-        uint8_t file_buffer[BLOCK_SIZE]; 
-        struct EXT2DriverRequest file_request = {
-            .buf = file_buffer,
-            .name = (char*) "tpazolite",
-            .name_len = 9,
-            .parent_inode = folder1_inode, 
-            .buffer_size = BLOCK_SIZE,
-        };
-        err_code = read(file_request);
-        file_read_passed = (err_code == 0);
-    }
-    write_status(row_test++, "5. READ FILE (tpazolite) TEST", file_read_passed);
+    uint32_t *mem = (uint32_t *)test_virtual;
+    mem[0] = 0xCAFEBABE;
+    uint32_t read = mem[0];
 
-    // --- 6. Test: Baca directory folder1 ---
-    bool read_dir_folder1_passed = false;
-    if (folder1_inode != 0) {
-        uint8_t folder_buffer[2 * BLOCK_SIZE];
-        struct EXT2DriverRequest folder_request = {
-            .buf = folder_buffer,
-            .name = (char*) "folder1",
-            .name_len = 7,
-            .parent_inode = 1,
-            .buffer_size = 2 * BLOCK_SIZE,
-        };
-        err_code = read_directory(&folder_request);
-        read_dir_folder1_passed = (err_code == 0);
-    }
-    write_status(row_test++, "6. READ DIR (folder1) TEST", read_dir_folder1_passed);
+    if (read == 0xCAFEBABE)
+        fb_print(2, 0, "MEMORY ACCESS: OK");
+    else
+        fb_print(2, 0, "MEMORY ACCESS: FAIL");
 
-    // --- 7. Test WRITE: Buat folder baru (test_folder) ---
-    struct EXT2DriverRequest write_folder_req = {
-        .buf = NULL,
-        .name = (char*) "test_folder",
-        .name_len = 11,
-        .parent_inode = 1,
-        .buffer_size = 0,  // 0 = directory
-    };
-    err_code = write(&write_folder_req);
-    bool write_folder_passed = (err_code == 0);
-    write_status(row_test++, "7. WRITE NEW FOLDER TEST", write_folder_passed);
+    if (paging_free_user_page_frame(&_paging_kernel_page_directory, test_virtual))
+        fb_print(3, 0, "FREE PAGE: SUCCESS");
+    else
+        fb_print(3, 0, "FREE PAGE: FAIL");
 
-    // --- 8. Verify folder baru dibuat ---
-    uint32_t test_folder_inode = find_entry_in_dir(1, "test_folder", 11);
-    char verify_msg[50];
-    strcpy(verify_msg, "8. VERIFY test_folder inode=");
-    hex_to_string(test_folder_inode, temp);
-    strcat(verify_msg, temp);
-    write_status(row_test++, verify_msg, test_folder_inode != 0);
-    
-    // --- 9. Aktivasi Keyboard ---
-    write_status(row_test++, "9. KEYBOARD READY. START TYPING...", true);
-    activate_keyboard_interrupt();
-    uint8_t row = row_test;
-    uint8_t col = 0;
+    // =====================================================
+
+    // Pindahkan deklarasi ROW & COL ke sini ↓↓
+    uint8_t row = 5, col = 0;
+    framebuffer_set_cursor(row, col);
     keyboard_state_activate();
-    
+
     while (true) {
-        char ch;
-        get_keyboard_buffer(&ch);
-        
-        if (ch != 0) {
-            if (ch == '\n') {
+        char c;
+        get_keyboard_buffer(&c);
+
+        if (c != 0) {
+            if (c == '\n') {
                 row++;
                 col = 0;
-                if (row >= FRAMEBUFFER_HEIGHT) row = FRAMEBUFFER_HEIGHT - 1;
-            } else if (ch == '\b') {
-                if (col > 0) {
-                    col--;
-                } else if (row > 0) {
-                    row--;
-                    col = find_last_col_in_row(row);
-                }
-                framebuffer_write(row, col, ' ', 0x7, 0x0);
-            } else {
-                framebuffer_write(row, col, ch, 0x7, 0x0);
-                col++;
-                if (col >= FRAMEBUFFER_WIDTH) {
-                    col = 0;
-                    row++;
-                    if (row >= FRAMEBUFFER_HEIGHT) row = FRAMEBUFFER_HEIGHT - 1;
-                }
             }
+            else if (c == '\b') {
+                if (col > 0)
+                    col--;
+                framebuffer_write(row, col, ' ', 0xF, 0);
+            }
+            else {
+                framebuffer_write(row, col++, c, 0xF, 0);
+            }
+
             framebuffer_set_cursor(row, col);
         }
     }
 }
+
