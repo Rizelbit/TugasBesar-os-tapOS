@@ -7,6 +7,7 @@ CC            = gcc
 SOURCE_FOLDER = src
 OUTPUT_FOLDER = bin
 ISO_NAME      = OS2025
+DISK_NAME     = storage
 
 # Flags
 WARNING_CFLAG = -Wall -Wextra -Werror
@@ -16,44 +17,88 @@ CFLAGS        = $(DEBUG_CFLAG) $(WARNING_CFLAG) $(STRIP_CFLAG) -m32 -c -I$(SOURC
 AFLAGS        = -f elf32 -g -F dwarf
 LFLAGS        = -T $(SOURCE_FOLDER)/linker.ld -melf_i386
 
+# Daftar file object kernel
+KERNEL_OBJS = $(OUTPUT_FOLDER)/kernel-entrypoint.o \
+              $(OUTPUT_FOLDER)/intsetup.o \
+              $(OUTPUT_FOLDER)/kernel.o \
+              $(OUTPUT_FOLDER)/gdt.o \
+              $(OUTPUT_FOLDER)/idt.o \
+              $(OUTPUT_FOLDER)/paging.o \
+              $(OUTPUT_FOLDER)/string.o \
+              $(OUTPUT_FOLDER)/portio.o \
+              $(OUTPUT_FOLDER)/framebuffer.o \
+              $(OUTPUT_FOLDER)/interrupt.o \
+              $(OUTPUT_FOLDER)/keyboard.o \
+              $(OUTPUT_FOLDER)/disk.o \
+              $(OUTPUT_FOLDER)/ext2.o
 
+# Target utama
+all: build disk
+
+# Menjalankan QEMU dengan disk image
 run: build
-	qemu-system-i386 -s -S \
-		-drive file=bin/sample-image.bin,format=raw,if=ide,index=0,media=disk \
-		-cdrom bin/OS2025.iso
+	qemu-system-i386 -s -S -d int,cpu_reset -no-reboot \
+		-drive file=$(OUTPUT_FOLDER)/$(DISK_NAME).bin,format=raw,if=ide,index=0,media=disk \
+		-cdrom $(OUTPUT_FOLDER)/$(ISO_NAME).iso
 
-all: build
-build: iso
+# Membangun semua (termasuk memasukkan shell ke disk)
+build: iso insert-shell
+
+# Membersihkan file hasil build
 clean:
-	rm -rf *.o *.iso $(OUTPUT_FOLDER)/kernel
+	rm -rf *.o $(OUTPUT_FOLDER)/*
 
+# Membuat kernel (file object)
+$(OUTPUT_FOLDER)/kernel-entrypoint.o: $(SOURCE_FOLDER)/kernel-entrypoint.s
+	@$(ASM) $(AFLAGS) $< -o $@
 
+$(OUTPUT_FOLDER)/intsetup.o: $(SOURCE_FOLDER)/intsetup.s
+	@$(ASM) $(AFLAGS) $< -o $@
 
-kernel:
-	@$(ASM) $(AFLAGS) $(SOURCE_FOLDER)/kernel-entrypoint.s -o $(OUTPUT_FOLDER)/kernel-entrypoint.o
-	@$(ASM) $(AFLAGS) $(SOURCE_FOLDER)/intsetup.s -o $(OUTPUT_FOLDER)/intsetup.o
-# TODO: Compile C file with CFLAGS
-	@$(CC) $(CFLAGS) $(SOURCE_FOLDER)/kernel.c -o $(OUTPUT_FOLDER)/kernel.o
-	@$(CC) $(CFLAGS) $(SOURCE_FOLDER)/gdt.c -o $(OUTPUT_FOLDER)/gdt.o
-	@$(CC) $(CFLAGS) $(SOURCE_FOLDER)/idt.c -o $(OUTPUT_FOLDER)/idt.o
-	@$(CC) $(CFLAGS) $(SOURCE_FOLDER)/stdlib/string.c -o $(OUTPUT_FOLDER)/string.o
-	@$(CC) $(CFLAGS) $(SOURCE_FOLDER)/portio.c -o $(OUTPUT_FOLDER)/portio.o
-	@$(CC) $(CFLAGS) $(SOURCE_FOLDER)/framebuffer.c -o $(OUTPUT_FOLDER)/framebuffer.o
-	@$(CC) $(CFLAGS) $(SOURCE_FOLDER)/interrupt.c -o $(OUTPUT_FOLDER)/interrupt.o
-	@$(CC) $(CFLAGS) $(SOURCE_FOLDER)/keyboard.c -o $(OUTPUT_FOLDER)/keyboard.o
-	@$(CC) $(CFLAGS) $(SOURCE_FOLDER)/disk.c -o $(OUTPUT_FOLDER)/disk.o
-	@$(CC) $(CFLAGS) $(SOURCE_FOLDER)/ext2.c -o $(OUTPUT_FOLDER)/ext2.o
-	@$(CC) $(CFLAGS) $(SOURCE_FOLDER)/paging.c -o $(OUTPUT_FOLDER)/paging.o
-	@$(LIN) $(LFLAGS) bin/*.o -o $(OUTPUT_FOLDER)/kernel
+$(OUTPUT_FOLDER)/kernel.o: $(SOURCE_FOLDER)/kernel.c
+	@$(CC) $(CFLAGS) $< -o $@
+
+$(OUTPUT_FOLDER)/gdt.o: $(SOURCE_FOLDER)/gdt.c
+	@$(CC) $(CFLAGS) $< -o $@
+
+$(OUTPUT_FOLDER)/idt.o: $(SOURCE_FOLDER)/idt.c
+	@$(CC) $(CFLAGS) $< -o $@
+
+$(OUTPUT_FOLDER)/paging.o: $(SOURCE_FOLDER)/paging.c
+	@$(CC) $(CFLAGS) $< -o $@
+
+$(OUTPUT_FOLDER)/string.o: $(SOURCE_FOLDER)/stdlib/string.c
+	@$(CC) $(CFLAGS) $< -o $@
+
+$(OUTPUT_FOLDER)/portio.o: $(SOURCE_FOLDER)/portio.c
+	@$(CC) $(CFLAGS) $< -o $@
+
+$(OUTPUT_FOLDER)/framebuffer.o: $(SOURCE_FOLDER)/framebuffer.c
+	@$(CC) $(CFLAGS) $< -o $@
+
+$(OUTPUT_FOLDER)/interrupt.o: $(SOURCE_FOLDER)/interrupt.c
+	@$(CC) $(CFLAGS) $< -o $@
+
+$(OUTPUT_FOLDER)/keyboard.o: $(SOURCE_FOLDER)/keyboard.c
+	@$(CC) $(CFLAGS) $< -o $@
+
+$(OUTPUT_FOLDER)/disk.o: $(SOURCE_FOLDER)/disk.c
+	@$(CC) $(CFLAGS) $< -o $@
+
+$(OUTPUT_FOLDER)/ext2.o: $(SOURCE_FOLDER)/ext2.c
+	@$(CC) $(CFLAGS) $< -o $@
+
+# Melakukan linking kernel
+kernel: $(KERNEL_OBJS)
+	@$(LIN) $(LFLAGS) $(KERNEL_OBJS) -o $(OUTPUT_FOLDER)/kernel
 	@echo Linking object files and generate elf32...
-	@rm -f *.o
 
+# Membuat ISO
 iso: kernel
 	@mkdir -p $(OUTPUT_FOLDER)/iso/boot/grub
 	@cp $(OUTPUT_FOLDER)/kernel     $(OUTPUT_FOLDER)/iso/boot/
 	@cp other/grub1                 $(OUTPUT_FOLDER)/iso/boot/grub/
 	@cp $(SOURCE_FOLDER)/menu.lst   $(OUTPUT_FOLDER)/iso/boot/grub/
-# TODO: Create ISO image
 	@genisoimage -R \
 		-b boot/grub/grub1 \
 		-no-emul-boot \
@@ -66,7 +111,38 @@ iso: kernel
 		$(OUTPUT_FOLDER)/iso
 	@rm -r $(OUTPUT_FOLDER)/iso/
 
-DISK_NAME      = storage
+# Membuat disk image 4MB (jika belum ada)
 disk:
-	@qemu-img create -f raw $(OUTPUT_FOLDER)/$(DISK_NAME).bin 4M
-	@echo "Disk image created: $(OUTPUT_FOLDER)/$(DISK_NAME).bin"
+	@test -f $(OUTPUT_FOLDER)/$(DISK_NAME).bin || \
+		(qemu-img create -f raw $(OUTPUT_FOLDER)/$(DISK_NAME).bin 4M && \
+		echo "Disk image created: $(OUTPUT_FOLDER)/$(DISK_NAME).bin")
+
+# --- TARGET BARU UNTUK USER MODE ---
+
+# Meng-compile program host 'inserter'
+# Menggunakan gcc host, BUKAN CFLAGS kernel
+inserter: $(SOURCE_FOLDER)/external-inserter.c $(SOURCE_FOLDER)/ext2.c $(SOURCE_FOLDER)/stdlib/string.c
+	@echo Compiling host program inserter...
+	@gcc -g -I$(SOURCE_FOLDER) -o $(OUTPUT_FOLDER)/inserter \
+		$(SOURCE_FOLDER)/external-inserter.c \
+		$(SOURCE_FOLDER)/ext2.c \
+		$(SOURCE_FOLDER)/stdlib/string.c
+
+# Meng-compile user-shell (program Ring 3)
+# Menggunakan CFLAGS kernel, karena ini target untuk OS kita
+user-shell: $(SOURCE_FOLDER)/crt0.s $(SOURCE_FOLDER)/user-shell.c $(SOURCE_FOLDER)/stdlib/string.c $(SOURCE_FOLDER)/user-linker.ld
+	@$(ASM) $(AFLAGS) $(SOURCE_FOLDER)/crt0.s -o crt0.o
+	@$(CC) $(CFLAGS) -fno-pie $(SOURCE_FOLDER)/user-shell.c -o user-shell.o
+	@$(CC) $(CFLAGS) -fno-pie $(SOURCE_FOLDER)/stdlib/string.c -o string.o
+	@$(LIN) -T $(SOURCE_FOLDER)/user-linker.ld -melf_i386 --oformat=binary \
+		crt0.o user-shell.o string.o -o $(OUTPUT_FOLDER)/shell
+	@echo Linking user-shell and generate flat binary...
+	@$(LIN) -T $(SOURCE_FOLDER)/user-linker.ld -melf_i386 --oformat=elf32-i386 \
+		crt0.o user-shell.o string.o -o $(OUTPUT_FOLDER)/shell_elf
+	@echo Linking user-shell and generate ELF32 for debugging...
+	@rm -f *.o
+
+# Target bantu untuk memasukkan 'shell' ke 'storage.bin'
+insert-shell: inserter user-shell disk
+	@echo Inserting shell into root directory...
+	@$(OUTPUT_FOLDER)/inserter $(OUTPUT_FOLDER)/shell 1 $(OUTPUT_FOLDER)/$(DISK_NAME).bin

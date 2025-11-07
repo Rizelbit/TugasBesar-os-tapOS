@@ -7,117 +7,95 @@
 #include "header/cpu/interrupt.h"
 #include "header/driver/keyboard.h"
 #include "header/driver/disk.h"
-#include "header/driver/paging.h" 
+#include "header/filesystem/ext2.h"
+#include "header/stdlib/string.h"
+#include "header/memory/paging.h" // atau header/driver/paging.h
+
+// ... (Include directives di atas kernel_setup tetap sama) ...
 
 extern void load_gdt(struct GDTR* gdtr);
 extern struct EXT2Superblock superblock;
+extern struct PageDirectory _paging_kernel_page_directory;
 
-void fb_print(uint8_t row, uint8_t col, char *str) {
-    while (*str) {
-        framebuffer_write(row, col++, *str, 0xF, 0);
-        str++;
+// --- FUNGSI DEBUG PRINT ---
+// (Kita letakkan di baris 0, kolom 0, Putih di atas Biru)
+void print_debug(const char* str, uint8_t col) {
+    int i = 0;
+    while (str[i] != '\0') {
+        framebuffer_write(0, col + i, str[i], 0xF, 0x1); 
+        i++;
     }
-}
-
-
-// Helper mencari karakter terakhir pada suatu baris
-uint8_t find_last_col_in_row(uint8_t row) {
-    uint8_t *framebuffer = (uint8_t*) FRAMEBUFFER_MEMORY_OFFSET;
-    
-    for (int col = FRAMEBUFFER_WIDTH - 1; col >= 0; col--) {
-        uint16_t index = (row * 80 + col) * 2;
-        char c = framebuffer[index];
-        
-        if (c != ' ') {
-            return col + 1;
-        }
-    }
-    
-    return 0;
-}
-
-void write_status(uint8_t row, const char *msg, bool success) {
-    uint8_t fg = success ? 0xA : 0xC;
-    for (int i = 0; msg[i] != '\0'; i++) {
-        framebuffer_write(row, i, msg[i], fg, 0x0);
-    }
-}
-
-void hex_to_string(uint16_t value, char* output) {
-    const char* hex_chars = "0123456789ABCDEF";
-    output[0] = '0';
-    output[1] = 'x';
-    for(int i = 0; i < 4; i++) {
-        output[5 - i] = hex_chars[value & 0xF];
-        value >>= 4;
-    }
-    output[6] = '\0';
 }
 
 void kernel_setup(void) {
-    // --- SETUP DASAR ---
+    // Inisialisasi dari Chapter 0-2
     load_gdt(&_gdt_gdtr);
     pic_remap();
     initialize_idt();
     activate_keyboard_interrupt();
-
     framebuffer_clear();
     framebuffer_set_cursor(0, 0);
 
-    // ================= PAGING TEST ======================
-    void *test_virtual = (void *)0x40000000;  // Virtual address bebas (1GB)
+    print_debug("S1:GDT/IDT OK", 0); // Checkpoint 1
 
-    if (paging_allocate_check(PAGE_FRAME_SIZE))
-        fb_print(0, 0, "CHECK MEMORY: OK");
-    else
-        fb_print(0, 0, "CHECK MEMORY: FAIL");
+    initialize_filesystem_ext2();
+    
+    print_debug("S2:FS OK", 15); // Checkpoint 2
 
-    if (paging_allocate_user_page_frame(&_paging_kernel_page_directory, test_virtual))
-        fb_print(1, 0, "ALLOC PAGE: SUCCESS");
-    else
-        fb_print(1, 0, "ALLOC PAGE: FAIL");
+    // --- Implementasi Chapter 3.2.5 ---
+    
+    // 1. Install TSS ke GDT
+    gdt_install_tss();
+    
+    // 2. Muat TSS Register (ltr)
+    set_tss_register();
+    
+    print_debug("S3:TSS OK", 24); // Checkpoint 3
 
-    uint32_t *mem = (uint32_t *)test_virtual;
-    mem[0] = 0xCAFEBABE;
-    uint32_t read = mem[0];
+    // 3. Alokasikan 4 MiB virtual memory pertama (di 0x0) untuk user program
+    paging_allocate_user_page_frame(&_paging_kernel_page_directory, (void*) 0);
 
-    if (read == 0xCAFEBABE)
-        fb_print(2, 0, "MEMORY ACCESS: OK");
-    else
-        fb_print(2, 0, "MEMORY ACCESS: FAIL");
+    
+    // 3a. Ubah ke Halaman Kernel (user=0, write=1)
+    paging_set_page_flags(&_paging_kernel_page_directory, (void*) 0, false, true);
+    
+    print_debug("S4:PageAlloc OK", 33); // Checkpoint 4
 
-    if (paging_free_user_page_frame(&_paging_kernel_page_directory, test_virtual))
-        fb_print(3, 0, "FREE PAGE: SUCCESS");
-    else
-        fb_print(3, 0, "FREE PAGE: FAIL");
-
-    // =====================================================
-
-    // Pindahkan deklarasi ROW & COL ke sini ↓↓
-    uint8_t row = 5, col = 0;
-    framebuffer_set_cursor(row, col);
-    keyboard_state_activate();
-
-    while (true) {
-        char c;
-        get_keyboard_buffer(&c);
-
-        if (c != 0) {
-            if (c == '\n') {
-                row++;
-                col = 0;
-            }
-            else if (c == '\b') {
-                if (col > 0)
-                    col--;
-                framebuffer_write(row, col, ' ', 0xF, 0);
-            }
-            else {
-                framebuffer_write(row, col++, c, 0xF, 0);
-            }
-
-            framebuffer_set_cursor(row, col);
-        }
+    // 4. Baca file "shell" dari filesystem ke memori (sekarang aman)
+    struct EXT2DriverRequest request = {
+        .buf         = (void*) 0, // Alamat virtual 0x0
+        .name        = "shell",
+        .name_len    = 5,
+        .parent_inode = 1, // Asumsi parent adalah root (inode 1)
+        .buffer_size = 0x100000, // Alokasi buffer 1MB untuk shell
+    };
+    
+    // Cek apakah 'shell' ada
+    if (read(request) != 0) {
+        // Jika gagal, tampilkan ERR NF dan berhenti
+        framebuffer_write(0, 0, 'E', 0xF, 0x4);
+        framebuffer_write(0, 1, 'R', 0xF, 0x4);
+        framebuffer_write(0, 2, 'R', 0xF, 0x4);
+        framebuffer_write(0, 4, 'N', 0xF, 0x4);
+        framebuffer_write(0, 5, 'F', 0xF, 0x4); // Shell Not Found
+        while(1);
     }
-}
+    
+    print_debug("S5:Read OK", 48); // Checkpoint 5
 
+    // 4a. Kembalikan ke Halaman User (user=1, write=1) agar Ring 3 bisa mengaksesnya
+    paging_set_page_flags(&_paging_kernel_page_directory, (void*) 0, true, true);
+
+    
+    // 5. Set TSS $esp pointer dan lompat ke shell
+    set_tss_kernel_current_stack();
+    
+    print_debug("S6:JUMP", 58); // Checkpoint 6
+    
+    kernel_execute_user_program((void*) 0);
+    // --- Akhir Implementasi ---
+
+    // Kita seharusnya tidak pernah sampai di sini
+    print_debug("S7:JUMP FAILED", 65);
+    while (true);
+}

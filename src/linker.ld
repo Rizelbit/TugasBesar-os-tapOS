@@ -1,20 +1,25 @@
 ENTRY(loader)                /* the name of the entry label */
 /* Relocation address 0xC0010000, but load address (physical location) 0x100000 */
 SECTIONS {
-    . = 0xC0100000;          /* use relocation address at 0xC0100000 */
-    /* Linker variable that can be used in kernel */
-    _linker_kernel_virtual_addr_start  = .; 
-    _linker_kernel_physical_addr_start = . - 0xC0000000; 
+    /* Relocation address is 0xC0100000 (Higher Half), 
+       but load address (LMA) is 0x00100000 (Physical) */
+    . = 0xC0100000;
+
     .multiboot ALIGN (0x1000) : AT (ADDR (.multiboot) - 0xC0000000) {
-        *(.multiboot)        /* put GRUB multiboot header at front */
+        *(.multiboot)        /* GRUB multiboot header */
     }
 
     .setup.text ALIGN (0x1000) : AT (ADDR (.setup.text) - 0xC0000000) {
-        *(.setup.text)       /* initial setup code */
+        *(.setup.text)       /* setup code for paging needs to be in lower half physically */
     }
 
     .text ALIGN (0x1000) : AT (ADDR (.text) - 0xC0000000) {
         *(.text)             /* all text sections from all files */
+    }
+
+    /* Section khusus untuk Page Directory (Alignment) */
+    .page_directory ALIGN (0x1000) : AT (ADDR (.page_directory) - 0xC0000000) {
+        *(.page_directory)
     }
 
     .rodata ALIGN (0x1000) : AT (ADDR (.rodata) - 0xC0000000) {
@@ -27,11 +32,12 @@ SECTIONS {
 
     .bss ALIGN (0x1000) : AT (ADDR (.bss) - 0xC0000000) {
         *(COMMON)            /* all COMMON sections from all files */
-        *(.bss)              /* all bss sections from all files */
-        [a-z\/]*kernel-entrypoint.o(.bss)
+        
+        /* --- PERBAIKAN KRITIS --- */
+        /* Hapus baris "bin/kernel-entrypoint.o(.bss)" yang redundan */
+        /* *(.bss) sudah mencakup kernel_stack */
+        *(.bss .bss.*)       /* all bss sections from all files */
+        
         _linker_kernel_stack_top = .;
     }
-    /* Linker variable that can be used in kernel */
-    _linker_kernel_virtual_addr_end  = .;
-    _linker_kernel_physical_addr_end = . - 0xC0000000;
 }

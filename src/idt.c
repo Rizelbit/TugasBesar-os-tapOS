@@ -10,18 +10,10 @@ struct IDTR _idt_idtr = {
 
 
 void initialize_idt(void) {
-    /* 
-     * TODO: 
-     * Iterate all isr_stub_table,
-     * Set all IDT entry with set_interrupt_gate()
-     * with following values:
-     * Vector: i
-     * Handler Address: isr_stub_table[i]
-     * Segment: GDT_KERNEL_CODE_SEGMENT_SELECTOR
-     * Privilege: 0
-     */
     for (int i = 0;i < ISR_STUB_TABLE_LIMIT;i++){
-        if (i >= 0x30 && i <= 0x3F){
+        // PERBAIKAN: Sesuai buku, hanya syscall 0x30 yang butuh DPL 3
+        //
+        if (i == 0x30){
             set_interrupt_gate(i, isr_stub_table[i], GDT_KERNEL_CODE_SEGMENT_SELECTOR, 3);
         } else{
             set_interrupt_gate(i, isr_stub_table[i], GDT_KERNEL_CODE_SEGMENT_SELECTOR, 0);
@@ -38,11 +30,10 @@ void set_interrupt_gate(
     uint8_t  privilege
 ) {
     struct IDTGate *idt_int_gate = &interrupt_descriptor_table.table[int_vector];
-    // TODO : Set handler offset, privilege & segment
-    // Use &-bitmask, bitshift, and casting for offset 
-
-    // Target system 32-bit and flag this as valid interrupt gate
-    idt_int_gate->offset_low  = (uint32_t)handler_address;
+    
+    // PERBAIKAN: Gunakan bitmask & 0xFFFF untuk offset_low 16-bit
+    //
+    idt_int_gate->offset_low  = (uint32_t)handler_address & 0xFFFF;
     idt_int_gate->segment     = gdt_seg_selector;
     idt_int_gate->_reserved   = 0;
     idt_int_gate->_r_bit1     = INTERRUPT_GATE_R_BIT_1;

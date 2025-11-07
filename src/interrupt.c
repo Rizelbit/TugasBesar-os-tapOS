@@ -1,5 +1,27 @@
 #include "header/cpu/interrupt.h"
 #include "header/driver/keyboard.h"
+#include "header/cpu/gdt.h" // Diperlukan untuk GDT_KERNEL_DATA_SEGMENT_SELECTOR
+#include "header/driver/framebuffer.h" // Diperlukan untuk Page Fault handler
+
+/**
+ * Variabel global untuk TSS.
+ *
+ */
+struct TSSEntry _interrupt_tss_entry = {
+    .ss0 = GDT_KERNEL_DATA_SEGMENT_SELECTOR,
+    .esp0 = 0, // Akan di-set oleh set_tss_kernel_current_stack
+};
+
+/**
+ * Mengatur stack pointer kernel (esp0) di TSS.
+ *
+ */
+void set_tss_kernel_current_stack(void) {
+    uint32_t stack_ptr;
+    // Membaca base stack frame (ebp)
+    __asm__ volatile ("mov %%ebp, %0": "=r"(stack_ptr) : /* <Empty> */);
+    _interrupt_tss_entry.esp0 = stack_ptr;
+}
 
 void io_wait(void) {
     out(0x80, 0);
@@ -37,6 +59,16 @@ void pic_remap(void) {
 
 void main_interrupt_handler(struct InterruptFrame frame) {
     switch (frame.int_number) {
+        // PERBAIKAN: Menambahkan Page Fault Handler untuk debugging
+        //
+        case 0xE: // Page Fault
+            framebuffer_write(0, 0, 'P', 0xF, 0x4); // 'P' on Red
+            framebuffer_write(0, 1, 'F', 0xF, 0x4); // 'F' on Red
+            // Halt the system
+            __asm__ volatile("cli");
+            while(1);
+            break;
+
         case PIC1_OFFSET + IRQ_KEYBOARD: // Vektor 0x21
             keyboard_isr();
             break;

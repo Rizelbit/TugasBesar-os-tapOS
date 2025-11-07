@@ -7,40 +7,30 @@
 #include "portio.h"
 
 /* -- PIC constants -- */
-
-// PIC interrupt offset
+// ... (konstanta tetap sama) ...
 #define PIC1_OFFSET          0x20
 #define PIC2_OFFSET          0x28
-
-// PIC ports
 #define PIC1                 0x20
 #define PIC2                 0xA0
 #define PIC1_COMMAND         PIC1
 #define PIC1_DATA            (PIC1 + 1)
 #define PIC2_COMMAND         PIC2
 #define PIC2_DATA            (PIC2 + 1)
-
-// PIC ACK & mask constant
 #define PIC_ACK              0x20
 #define PIC_DISABLE_ALL_MASK 0xFF
-
-// PIC remap constants
-#define ICW1_ICW4            0x01   /* ICW4 (not) needed */
-#define ICW1_SINGLE          0x02   /* Single (cascade) mode */
-#define ICW1_INTERVAL4       0x04   /* Call address interval 4 (8) */
-#define ICW1_LEVEL           0x08   /* Level triggered (edge) mode */
-#define ICW1_INIT            0x10   /* Initialization - required! */
-
-#define ICW4_8086            0x01   /* 8086/88 (MCS-80/85) mode */
-#define ICW4_AUTO            0x02   /* Auto (normal) EOI */
-#define ICW4_BUF_SLAVE       0x08   /* Buffered mode/slave */
-#define ICW4_BUF_MASTER      0x0C   /* Buffered mode/master */
-#define ICW4_SFNM            0x10   /* Special fully nested (not) */
-
+#define ICW1_ICW4            0x01
+#define ICW1_SINGLE          0x02
+#define ICW1_INTERVAL4       0x04
+#define ICW1_LEVEL           0x08
+#define ICW1_INIT            0x10
+#define ICW4_8086            0x01
+#define ICW4_AUTO            0x02
+#define ICW4_BUF_SLAVE       0x08
+#define ICW4_BUF_MASTER      0x0C
+#define ICW4_SFNM            0x10
 
 /* -- PICs IRQ list -- */
-
-// PIC Master
+// ... (konstanta tetap sama) ...
 #define IRQ_TIMER        0
 #define IRQ_KEYBOARD     1
 #define IRQ_CASCADE      2
@@ -49,8 +39,6 @@
 #define IRQ_LPT2         5
 #define IRQ_FLOPPY_DISK  6
 #define IRQ_LPT1_SPUR    7
-
-// PIC Slave
 #define IRQ_CMOS         8
 #define IRQ_PERIPHERAL_1 9
 #define IRQ_PERIPHERAL_2 10
@@ -60,49 +48,51 @@
 #define IRQ_PRIMARY_ATA  14
 #define IRQ_SECOND_ATA   15
 
+// ... (Bagian atas file header/cpu/interrupt.h tetap sama) ...
+
+extern struct TSSEntry _interrupt_tss_entry;
+struct TSSEntry {
+    // ... (Isi struct TSSEntry tetap sama) ...
+    uint32_t prev_tss;
+    uint32_t esp0;
+    uint32_t ss0;
+    uint32_t unused_register[23];
+} __attribute__((packed));
+void set_tss_kernel_current_stack(void);
+
 
 /**
  * CPURegister, store CPU registers values.
- * 
- * @param index   CPU index register (di, si)
- * @param stack   CPU stack register (bp, sp)
- * @param general CPU general purpose register (a, b, c, d)
- * @param segment CPU extra segment register (gs, fs, es, ds)
+ * PERBAIKAN KRITIS: Urutan field dibalik agar sesuai dengan
+ * urutan push assembly (pushad, push gs, fs, es, ds).
+ * C struct membaca dari alamat memori terendah (paling atas di stack).
  */
 struct CPURegister {
+    // Didorong terakhir oleh assembly, jadi dibaca pertama oleh C
     struct {
-        uint32_t edi;
-        uint32_t esi;
-    } __attribute__((packed)) index;
-    struct {
-        uint32_t esp;
-        uint32_t ebp;
-    } __attribute__((packed)) stack;
-    struct {
-        uint32_t ebx;
-        uint32_t edx;
-        uint32_t ecx;
-        uint32_t eax;
-    } __attribute__((packed)) general;
-    struct {
-        uint32_t gs;
-        uint32_t fs;
+        uint32_t ds; //
         uint32_t es;
-        uint32_t ds;
+        uint32_t fs;
+        uint32_t gs;
     } __attribute__((packed)) segment;
+
+    // Didorong oleh PUSHAD
+    // PUSHAD mendorong: eax, ecx, edx, ebx, esp, ebp, esi, edi
+    // (eax di alamat terendah, edi di alamat tertinggi blok PUSHAD)
+    struct {
+        uint32_t eax;
+        uint32_t ecx;
+        uint32_t edx;
+        uint32_t ebx;
+        uint32_t esp_old; // Nama diubah agar tidak bentrok
+        uint32_t ebp;
+        uint32_t esi;
+        uint32_t edi;
+    } __attribute__((packed)) general_and_stack;
 } __attribute__((packed));
 
 /**
- * InterruptStack, data pushed by CPU when interrupt / exception is raised.
- * Refer to Intel x86 Vol 3a: Figure 6-4 Stack usage on transfer to Interrupt.
- * 
- * Note, when returning from interrupt handler with iret, esp must be pointing to eip pushed before 
- * or in other words, CPURegister, int_number and error_code should be pop-ed from stack.
- * 
- * @param error_code Error code that pushed with the exception
- * @param eip        Instruction pointer where interrupt is raised
- * @param cs         Code segment selector where interrupt is raised
- * @param eflags     CPU eflags register when interrupt is raised
+ * InterruptStack... (struct Anda selanjutnya sudah benar)
  */
 struct InterruptStack {
     uint32_t error_code;
@@ -112,13 +102,7 @@ struct InterruptStack {
 } __attribute__((packed));
 
 /**
- * InterruptFrame, entirety of general CPU states exactly before interrupt.
- * When used for interrupt handler, cpu.stack is kernel state before C function called,
- * not user stack when it get called. Check InterruptStack and interprivilege interrupt for more detail.
- * 
- * @param cpu        CPU state
- * @param int_number Interrupt vector value
- * @param int_stack  Hardware-defined (x86) stack state, note: will not access interprivilege ss and esp
+ * InterruptFrame... (struct Anda selanjutnya sudah benar)
  */
 struct InterruptFrame {
     struct CPURegister    cpu;
@@ -128,33 +112,11 @@ struct InterruptFrame {
 
 
 
-// Activate PIC mask for keyboard only
+// ... (Sisa file sudah benar)
 void activate_keyboard_interrupt(void);
-
-// I/O port wait, around 1-4 microsecond, for I/O synchronization purpose
 void io_wait(void);
-
-// Send ACK to PIC - @param irq Interrupt request number destination, note: ACKED_IRQ = irq+PIC1_OFFSET
 void pic_ack(uint8_t irq);
-
-// Shift PIC interrupt number to PIC1_OFFSET and PIC2_OFFSET (master and slave)
 void pic_remap(void);
-
-/**
- * Main interrupt handler when any interrupt / exception is raised.
- * DO NOT CALL THIS FUNCTION.
- * 
- * This function will be called first if any INT 0x00 - 0x40 is raised, 
- * and will call proper ISR for respective interrupt / exception.
- * 
- * If inter-privilege interrupt raised, SS and ESP is automatically out of main_interrupt_handler()
- * parameter. Can be checked with ((int*) info) + 4 for user $esp, 5 for user $ss
- * 
- * Again, this function is not for normal function call, all parameter will be automatically set when interrupt is called.
- * @param frame Information about CPU during interrupt is raised
- */
 void main_interrupt_handler(struct InterruptFrame frame);
-
-void activate_keyboard_interrupt(void);
 
 #endif

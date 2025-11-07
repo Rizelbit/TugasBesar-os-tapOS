@@ -1,31 +1,38 @@
 extern main_interrupt_handler
 global isr_stub_table
 
+; PERBAIKAN: Menambahkan section ini untuk memperbaiki warning linker
+section .note.GNU-stack noalloc noexec nowrite progbits
+
 ; Generic handler section for interrupt
 call_generic_handler:
     ; Expected stack state at this label
-    ; [esp + 20] ss  (Only for inter-privilege)
-    ; [esp + 16] esp (Only for inter-privilege)
-    ; [esp + 16] eflags
-    ; [esp + 12] cs
-    ; [esp + 8 ] eip
-    ; [esp + 4 ] error code
-    ; [esp + 0 ] int_number
+    ; [esp + 4]  error code
+    ; [esp + 0]  int_number
+    ;
+    ; (CPU-pushed state starts at [esp + 8])
 
-    ; Segment registers, CPURegister.segment
+    ; --- PERBAIKAN KRITIS ---
+    ; Urutan push HARUS sesuai dengan struct CPURegister di interrupt.h
+    ;
+    ; Struct: index, stack, general (dari pushad), lalu segment
+    
+    ; 1. Push general, stack, dan index registers (Sesuai urutan PUSHAD)
+    pushad
+
+    ; 2. Push segment registers
+    ; PERBAIKAN: Urutan dibalik agar C struct (gs, fs, es, ds)
+    ; membacanya dengan benar. ds didorong pertama (alamat tertinggi),
+    ; gs didorong terakhir (alamat terendah).
     push ds
     push es
     push fs
     push gs
-
-    ; Push general purpose & index register with this order:
-    ; eax, ecx, edx, ebx, ebp, esp, esi, edi
-    ; CPURegister.general & CPURegister.index
-    pushad
+    ; --- AKHIR PERBAIKAN ---
 
     ; Set segment registers to kernel_code before handling interrupt
     push eax
-    mov ax, 0x10
+    mov ax, 0x10 ; GDT_KERNEL_DATA_SEGMENT_SELECTOR
     mov ds, ax
     mov es, ax
     mov fs, ax
@@ -33,25 +40,23 @@ call_generic_handler:
     pop eax
 
     ; Call the C function
+    ; Parameter 'frame' (struct InterruptFrame) sekarang akan
+    ; secara benar me-map ke register yang di-push di atas.
     call main_interrupt_handler
 
-    ; Restore general-purpose & index register
-    popad
-
-    ; Restore segment registers
+    ; Restore segment registers (urutan dibalik dari push)
     pop gs
     pop fs
     pop es
     pop ds
 
+    ; Restore general-purpose & index register
+    popad
+
     ; Restore the esp (interrupt number & error code)
     add esp, 8
 
     ; Return to the code that got interrupted
-    ; at this point, stack should be structured like this
-    ; [esp], [esp+4], [esp+8]
-    ;   eip,   cs,    eflags
-    ; Improper value will cause invalid return address & register
     sti
     iret
 
@@ -64,7 +69,7 @@ call_generic_handler:
 ; [esp + 12] eflags
 ; [esp + 8 ] cs
 ; [esp + 4 ] eip
-; [esp + 0 ] error code
+; [esp + 0 ] error code (dummy, 0)
 %macro no_error_code_interrupt_handler 1
 interrupt_handler_%1:
     push    dword 0                 ; push 0 as error code
@@ -72,9 +77,17 @@ interrupt_handler_%1:
     jmp     call_generic_handler    ; jump to the common handler
 %endmacro
 
+; Macro for interrupt handler that pushes CPU error code
+; [esp + 20] ss  (Only for inter-privilege)
+; [esp + 16] esp (Only for inter-privilege)
+; [esp + 12] eflags
+; [esp + 8 ] cs
+; [esp + 4 ] eip
+; [esp + 0 ] error code (dari CPU)
 %macro error_code_interrupt_handler 1
 interrupt_handler_%1:
-    push    dword %1
+    ; (CPU sudah mendorong error code)
+    push    dword %1                ; push the interrupt number
     jmp     call_generic_handler
 %endmacro
 
@@ -112,25 +125,10 @@ no_error_code_interrupt_handler 29 ; 0x1D - VMM Communication Exception
 error_code_interrupt_handler    30 ; 0x1E - Security Exception
 no_error_code_interrupt_handler 31 ; 0x1F - Reserved
 
-; User defined interrupt handler
-; Assuming PIC1 & PIC2 offset is 0x20 and 0x28
+; User defined interrupt handler (PIC)
 ; 32 - 0x20 - IRQ0:  Programmable Interval Timer
 ; 33 - 0x21 - IRQ1:  Keyboard
-; 34 - 0x22 - IRQ2:  PIC Cascade, used internally
-; 35 - 0x23 - IRQ3:  COM2, if enabled
-; 36 - 0x24 - IRQ4:  COM1, if enabled
-; 37 - 0x25 - IRQ5:  LPT2, if enabled
-; 38 - 0x26 - IRQ6:  Floppy Disk
-; 39 - 0x27 - IRQ7:  LPT1
-
-; 40 - 0x28 - IRQ8:  CMOS real-time clock
-; 41 - 0x29 - IRQ9:  Free
-; 42 - 0x2A - IRQ10: Free
-; 43 - 0x2B - IRQ11: Free
-; 44 - 0x2C - IRQ12: PS2 Mouse
-; 45 - 0x2D - IRQ13: Coprocessor
-; 46 - 0x2E - IRQ14: Primary ATA Hard Disk
-; 47 - 0x2F - IRQ15: Secondary ATA Hard Disk
+; ...
 %assign i 32 
 %rep    32
 no_error_code_interrupt_handler i
