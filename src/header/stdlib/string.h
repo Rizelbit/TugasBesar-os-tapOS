@@ -58,4 +58,9 @@ char *strcat(char *dest, const char *src);
 
 size_t strlen(const char *str);
 
+int strcmp(const char *s1, const char *s2);
+char* strtok(char *str, const char *delim);
+size_t strspn(const char *s, const char *accept);
+char* strpbrk(const char *s, const char *accept);
+
 #endif

@@ -1,7 +1,16 @@
 #include "header/cpu/interrupt.h"
 #include "header/driver/keyboard.h"
-#include "header/cpu/gdt.h" // Diperlukan untuk GDT_KERNEL_DATA_SEGMENT_SELECTOR
-#include "header/driver/framebuffer.h" // Diperlukan untuk Page Fault handler
+#include "header/cpu/gdt.h"
+#include "header/driver/framebuffer.h"
+#include "header/filesystem/ext2.h"
+
+extern int8_t read_directory(struct EXT2DriverRequest *request);
+extern int8_t read(struct EXT2DriverRequest request);
+extern int8_t write(struct EXT2DriverRequest *request);
+extern int8_t delete(struct EXT2DriverRequest request);
+extern void kernel_putchar(char c, uint8_t color);
+extern void kernel_puts(const char* str, uint32_t count, uint8_t color);
+extern uint32_t find_entry_in_dir(uint32_t parent_inode_number, const char *name, uint8_t name_len);
 
 /**
  * Variabel global untuk TSS.
@@ -57,28 +66,107 @@ void pic_remap(void) {
     out(PIC2_DATA, PIC_DISABLE_ALL_MASK);
 }
 
+void syscall_handler(struct InterruptFrame frame);
+
 void main_interrupt_handler(struct InterruptFrame frame) {
     switch (frame.int_number) {
-        // PERBAIKAN: Menambahkan Page Fault Handler untuk debugging
-        //
-        case 0xE: // Page Fault
-            framebuffer_write(0, 0, 'P', 0xF, 0x4); // 'P' on Red
-            framebuffer_write(0, 1, 'F', 0xF, 0x4); // 'F' on Red
-            // Halt the system
-            __asm__ volatile("cli");
+
+        case 0xE:
+            // Page Fault!
+            kernel_puts("PAGE FAULT!\n", 12, 0x0C);
             while(1);
+            break;
+
+        case 0x30: // System Call
+            syscall_handler(frame);
             break;
 
         case PIC1_OFFSET + IRQ_KEYBOARD: // Vektor 0x21
             keyboard_isr();
+            pic_ack(frame.int_number); // ACK untuk Hardware IRQ
             break;
-    }
 
-    if (frame.int_number >= PIC1_OFFSET && frame.int_number <= PIC2_OFFSET + 7) {
-        pic_ack(frame.int_number);
+        // Default handler untuk IRQ lain
+        default:
+            if (frame.int_number >= PIC1_OFFSET && frame.int_number <= PIC2_OFFSET + 7) {
+                pic_ack(frame.int_number);
+            }
+            break;
     }
 }
 
 void activate_keyboard_interrupt(void) {
     out(PIC1_DATA, in(PIC1_DATA) & ~(1 << IRQ_KEYBOARD));
+}
+
+void syscall_handler(struct InterruptFrame frame) {
+    uint32_t service = frame.cpu.general.eax;
+
+    switch (service) {
+        case 0: // FS read()
+            // Peringatan: Kita harus memvalidasi pointer ini!
+            // Tapi untuk saat ini, kita ikuti buku panduan.
+            *((int8_t*) frame.cpu.general.ecx) = read(
+                *(struct EXT2DriverRequest*) frame.cpu.general.ebx
+            );
+            break;
+
+        case 1: // FS read_directory()
+             *((int8_t*) frame.cpu.general.ecx) = read_directory(
+                (struct EXT2DriverRequest*) frame.cpu.general.ebx
+            );
+            break;
+
+        case 2: // FS write()
+            // Mengambil struct BY POINTER
+            *((int8_t*) frame.cpu.general.ecx) = write(
+                (struct EXT2DriverRequest*) frame.cpu.general.ebx
+            );
+            break;
+
+        case 3: // FS delete()
+            // Mengambil struct BY VALUE
+            *((int8_t*) frame.cpu.general.ecx) = delete(
+                *(struct EXT2DriverRequest*) frame.cpu.general.ebx
+            );
+            break;
+
+        case 4: // Keyboard getchar()
+            get_keyboard_buffer((char*) frame.cpu.general.ebx);
+            break;
+
+        case 5: // Text output putchar()
+            kernel_putchar(
+                (char)frame.cpu.general.ebx,  // Karakter (ebx)
+                (uint8_t)frame.cpu.general.ecx // Warna (ecx)
+            );
+            break;
+
+        case 6: // Text output puts()
+            kernel_puts(
+                (const char*) frame.cpu.general.ebx,
+                (uint32_t) frame.cpu.general.ecx,
+                (uint8_t) frame.cpu.general.edx
+            );
+            break;
+
+        case 7: // Activate keyboard input
+            keyboard_state_activate();
+            break;
+
+        case 8: // FS find_entry (Custom)
+            {
+                struct EXT2DriverRequest *req = (struct EXT2DriverRequest*) frame.cpu.general.ebx;
+                *((uint32_t*) frame.cpu.general.ecx) = find_entry_in_dir(
+                    req->parent_inode,
+                    req->name,
+                    req->name_len
+                );
+            }
+            break;
+
+        default:
+            // Layanan tidak dikenal
+            break;
+    }
 }

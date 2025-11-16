@@ -2,6 +2,8 @@
 #include <stddef.h>
 #include "header/stdlib/string.h"
 
+void _syscall(uint32_t eax, uint32_t ebx, uint32_t ecx, uint32_t edx);
+
 void* memset(void *s, int c, size_t n) {
     uint8_t *buf = (uint8_t*) s;
     for (size_t i = 0; i < n; i++)
@@ -76,4 +78,71 @@ size_t strlen(const char *str) {
         len++;
     }
     return len;
+}
+
+int strcmp(const char *s1, const char *s2) {
+    while (*s1 && (*s1 == *s2)) {
+        s1++;
+        s2++;
+    }
+    return *(const unsigned char*)s1 - *(const unsigned char*)s2;
+}
+
+// Helper untuk strtok
+size_t strspn(const char *s, const char *accept) {
+    size_t count = 0;
+    while (*s) {
+        const char *a = accept;
+        while (*a) {
+            if (*s == *a) break;
+            a++;
+        }
+        if (*a == '\0') return count; // Tidak ditemukan
+        count++;
+        s++;
+    }
+    return count;
+}
+
+// Helper untuk strtok
+char* strpbrk(const char *s, const char *accept) {
+    while (*s) {
+        const char *a = accept;
+        while (*a) {
+            if (*s == *a) return (char*)s;
+            a++;
+        }
+        s++;
+    }
+    return NULL;
+}
+
+// strtok versi sederhana
+char* strtok(char *str, const char *delim) {
+    static char *last_token = NULL; // Menyimpan state antar panggilan
+    if (str == NULL) {
+        str = last_token;
+    }
+    if (str == NULL) {
+        return NULL; // Tidak ada token lagi
+    }
+
+    // Lewati delimiter di awal (jika ada)
+    str += strspn(str, delim);
+    if (*str == '\0') {
+        last_token = NULL;
+        return NULL;
+    }
+
+    // Cari akhir token (delimiter berikutnya)
+    char *end = strpbrk(str, delim);
+    if (end == NULL) {
+        // Ini adalah token terakhir
+        last_token = NULL;
+    } else {
+        // Temukan delimiter, potong string
+        *end = '\0';
+        last_token = end + 1;
+    }
+    return str;
 }

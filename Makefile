@@ -42,7 +42,7 @@ run: build
 		-cdrom $(OUTPUT_FOLDER)/$(ISO_NAME).iso
 
 # Membangun semua (termasuk memasukkan shell ke disk)
-build: iso insert-shell
+build: iso insert-files
 
 # Membersihkan file hasil build
 clean:
@@ -143,6 +143,8 @@ user-shell: $(SOURCE_FOLDER)/crt0.s $(SOURCE_FOLDER)/user-shell.c $(SOURCE_FOLDE
 	@rm -f *.o
 
 # Target bantu untuk memasukkan 'shell' ke 'storage.bin'
-insert-shell: inserter user-shell disk
+insert-files: inserter user-shell disk
 	@echo Inserting shell into root directory...
 	@$(OUTPUT_FOLDER)/inserter $(OUTPUT_FOLDER)/shell 1 $(OUTPUT_FOLDER)/$(DISK_NAME).bin
+	@echo Inserting intro.txt file into root directory...
+	@$(OUTPUT_FOLDER)/inserter src/intro.txt 1 $(OUTPUT_FOLDER)/$(DISK_NAME).bin

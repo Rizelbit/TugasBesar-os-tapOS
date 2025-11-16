@@ -4,10 +4,6 @@
 #include "header/stdlib/string.h"
 #include "header/memory/paging.h"
 
-/*
- * PERBAIKAN: Gunakan struct PageDirectoryEntry yang baru (32-bit)
- * untuk inisialisasi.
- */
 __attribute__((aligned(0x1000), section(".page_directory")))
 struct PageDirectory _paging_kernel_page_directory = {
     .table = {
@@ -38,7 +34,7 @@ void update_page_directory_entry(
     struct PageDirectory *page_dir,
     void *physical_addr, 
     void *virtual_addr, 
-    struct PageDirectoryEntry flag_struct // PERBAIKAN: Tipe parameter diubah
+    struct PageDirectoryEntry flag_struct
 ) {
     uint32_t page_index = ((uint32_t) virtual_addr >> 22) & 0x3FF;
     
@@ -82,8 +78,6 @@ bool paging_allocate_user_page_frame(struct PageDirectory *page_dir, void *virtu
     page_manager_state.page_frame_map[physical_frame_index] = true;
     page_manager_state.free_page_frame_count--;
 
-    // PERBAIKAN: Siapkan flag menggunakan struct 32-bit yang baru
-    // Kita inisialisasi semua bit ke 0 dulu
     struct PageDirectoryEntry user_flag = {0}; 
     user_flag.present_bit       = 1;
     user_flag.write_bit         = 1;
@@ -118,7 +112,6 @@ bool paging_free_user_page_frame(struct PageDirectory *page_dir, void *virtual_a
     }
 
     // Kosongkan entry di page directory
-    // (Cara aman: setel ke 0)
     *((uint32_t*)&page_dir->table[page_index]) = 0;
     
     flush_single_tlb(virtual_addr);

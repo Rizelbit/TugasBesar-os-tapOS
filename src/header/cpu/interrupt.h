@@ -63,32 +63,33 @@ void set_tss_kernel_current_stack(void);
 
 /**
  * CPURegister, store CPU registers values.
- * PERBAIKAN KRITIS: Urutan field dibalik agar sesuai dengan
- * urutan push assembly (pushad, push gs, fs, es, ds).
- * C struct membaca dari alamat memori terendah (paling atas di stack).
+ * 
+ * @param index   CPU index register (di, si)
+ * @param stack   CPU stack register (bp, sp)
+ * @param general CPU general purpose register (a, b, c, d)
+ * @param segment CPU extra segment register (gs, fs, es, ds)
  */
 struct CPURegister {
-    // Didorong terakhir oleh assembly, jadi dibaca pertama oleh C
     struct {
-        uint32_t ds; //
-        uint32_t es;
-        uint32_t fs;
-        uint32_t gs;
-    } __attribute__((packed)) segment;
-
-    // Didorong oleh PUSHAD
-    // PUSHAD mendorong: eax, ecx, edx, ebx, esp, ebp, esi, edi
-    // (eax di alamat terendah, edi di alamat tertinggi blok PUSHAD)
-    struct {
-        uint32_t eax;
-        uint32_t ecx;
-        uint32_t edx;
-        uint32_t ebx;
-        uint32_t esp_old; // Nama diubah agar tidak bentrok
-        uint32_t ebp;
-        uint32_t esi;
         uint32_t edi;
-    } __attribute__((packed)) general_and_stack;
+        uint32_t esi;
+    } __attribute__((packed)) index;
+    struct {
+        uint32_t ebp;
+        uint32_t esp;
+    } __attribute__((packed)) stack;
+    struct {
+        uint32_t ebx;
+        uint32_t edx;
+        uint32_t ecx;
+        uint32_t eax;
+    } __attribute__((packed)) general;
+    struct {
+        uint32_t gs;
+        uint32_t fs;
+        uint32_t es;
+        uint32_t ds;
+    } __attribute__((packed)) segment;
 } __attribute__((packed));
 
 /**
