@@ -512,6 +512,12 @@ void allocate_node_blocks(void *ptr, struct EXT2Inode *node, uint32_t prefered_b
     uint32_t total_blocks = (node->i_size + BLOCK_SIZE - 1) / BLOCK_SIZE;
     node->i_blocks = total_blocks;
 
+    uint32_t indirect_block_idx = 0;
+    struct BlockBuffer indirect_block_buf;
+    memset(&indirect_block_buf, 0, sizeof(struct BlockBuffer));
+    uint32_t *indirect_array = (uint32_t*) indirect_block_buf.buf;
+    bool indirect_allocated = false;
+
     for (uint32_t bgd_i = prefered_bgd; bgd_i < GROUPS_COUNT && allocated < total_blocks; bgd_i++) {
         read_blocks(&bitmap_buf, bgd_table.table[bgd_i].bg_block_bitmap, 1);
         for (uint32_t i = 0; i < BLOCKS_PER_GROUP && allocated < total_blocks; i++) {
@@ -524,7 +530,22 @@ void allocate_node_blocks(void *ptr, struct EXT2Inode *node, uint32_t prefered_b
                 superblock.s_free_blocks_count--;
 
                 uint32_t global_block = bgd_i * BLOCKS_PER_GROUP + i + 1;
-                node->i_block[allocated] = global_block;
+
+                if (allocated < 12) {
+                    node->i_block[allocated] = global_block;
+                } else {
+                    if (!indirect_allocated) {
+                        indirect_block_idx = global_block;
+                        node->i_block[12] = indirect_block_idx;
+                        indirect_allocated = true;
+
+                        continue; 
+                    }
+
+                    if ((allocated - 12) < (BLOCK_SIZE / 4)) {
+                        indirect_array[allocated - 12] = global_block;
+                    }
+                }
 
                 struct BlockBuffer blk;
                 memset(&blk, 0, BLOCK_SIZE);
@@ -539,6 +560,11 @@ void allocate_node_blocks(void *ptr, struct EXT2Inode *node, uint32_t prefered_b
             }
         }
     }
+
+    if (indirect_allocated) {
+        write_blocks(&indirect_block_buf, indirect_block_idx, 1);
+    }
+
     sync_metadata();
 }
 
