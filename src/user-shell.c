@@ -1,169 +1,567 @@
 #include <stdint.h>
 #include "header/filesystem/ext2.h"
 #include "header/driver/disk.h"
+#include "header/stdlib/string.h"
 
 #define CMD_BUFFER_SIZE 256
 #define MAX_ARGS 16
-#define PROMPT_COLOR 0x0A // Hijau
-#define DEFAULT_COLOR 0x0F // Putih
-#define ERROR_COLOR 0x0C // Merah
-#define DIR_COLOR 0x0B // Cyan
+#define PROMPT_COLOR 0x0A
+#define DEFAULT_COLOR 0x0F
+#define ERROR_COLOR 0x0C
+#define DIR_COLOR 0x0B
 
-/**
- * @brief Wrapper C untuk memanggil interrupt syscall 0x30
- */
 void syscall(uint32_t eax, uint32_t ebx, uint32_t ecx, uint32_t edx) {
-    // Pindahkan nilai register C ke register CPU
-    __asm__ volatile("mov %0, %%ebx" : /* <Empty> */ : "r"(ebx));
-    __asm__ volatile("mov %0, %%ecx" : /* <Empty> */ : "r"(ecx));
-    __asm__ volatile("mov %0, %%edx" : /* <Empty> */ : "r"(edx));
-    __asm__ volatile("mov %0, %%eax" : /* <Empty> */ : "r"(eax));
-    
-    // Panggil interrupt
+    __asm__ volatile("mov %0, %%ebx" : : "r"(ebx));
+    __asm__ volatile("mov %0, %%ecx" : : "r"(ecx));
+    __asm__ volatile("mov %0, %%edx" : : "r"(edx));
+    __asm__ volatile("mov %0, %%eax" : : "r"(eax));
     __asm__ volatile("int $0x30");
 }
 
-/** @brief Syscall 6: Mencetak string ke layar */
 void puts(const char* str, uint8_t color) {
-    syscall(6, (uint32_t)str, strlen(str), (uint32_t)color);
+    syscall(6, (uint32_t)str, strlen(str), color);
 }
 
-/** @brief Syscall 4: Mengambil satu karakter dari buffer keyboard */
 char getchar() {
     char c = 0;
     syscall(4, (uint32_t)&c, 0, 0);
     return c;
 }
 
-/** @brief Syscall 7: Mengaktifkan input keyboard */
 void activate_keyboard() {
     syscall(7, 0, 0, 0);
 }
 
-/** @brief Syscall 0: Membaca file */
 int8_t read_file(struct EXT2DriverRequest* req) {
-    int8_t retcode = -1;
-    syscall(0, (uint32_t)req, (uint32_t)&retcode, 0);
-    return retcode;
+    int8_t ret = -1;
+    syscall(0, (uint32_t)req, (uint32_t)&ret, 0);
+    return ret;
 }
 
-/** @brief Syscall 1: Membaca direktori */
 int8_t read_directory(struct EXT2DriverRequest* req) {
-    int8_t retcode = -1;
-    syscall(1, (uint32_t)req, (uint32_t)&retcode, 0);
-    return retcode;
+    int8_t ret = -1;
+    syscall(1, (uint32_t)req, (uint32_t)&ret, 0);
+    return ret;
 }
 
-/** @brief Syscall 2: Menulis file atau direktori */
 int8_t write_file(struct EXT2DriverRequest* req) {
-    int8_t retcode = -1;
-    syscall(2, (uint32_t)req, (uint32_t)&retcode, 0);
-    return retcode;
+    int8_t ret = -1;
+    syscall(2, (uint32_t)req, (uint32_t)&ret, 0);
+    return ret;
 }
 
-/** @brief Syscall 3: Menghapus file atau direktori */
 int8_t delete_file(struct EXT2DriverRequest* req) {
-    int8_t retcode = -1;
-    syscall(3, (uint32_t)req, (uint32_t)&retcode, 0);
-    return retcode;
+    int8_t ret = -1;
+    syscall(3, (uint32_t)req, (uint32_t)&ret, 0);
+    return ret;
 }
 
-/** @brief Syscall 8: Menemukan inode sebuah entry */
 uint32_t find_inode(struct EXT2DriverRequest* req) {
-    uint32_t inode_num = 0;
-    syscall(8, (uint32_t)req, (uint32_t)&inode_num, 0);
-    return inode_num;
+    uint32_t inode = 0;
+    syscall(8, (uint32_t)req, (uint32_t)&inode, 0);
+    return inode;
 }
 
-// State Shell
+// ──────────────────────────────────────────────────────────
+// SYS CALL: Add/remove directory entry (mv UNIX-like)
+// ──────────────────────────────────────────────────────────
+int8_t syscall_add_entry(uint32_t parent, uint32_t child,
+                         const char* name, uint8_t len, uint8_t type)
+{
+    struct {
+        uint32_t parent_inode;
+        uint32_t child_inode;
+        const char* name;
+        uint8_t name_len;
+        uint8_t type;
+    } args = { parent, child, name, len, type };
+
+    int8_t ret = -1;
+    syscall(9, (uint32_t)&args, (uint32_t)&ret, 0);
+    return ret;
+}
+
+int8_t syscall_remove_entry(uint32_t parent, const char* name, uint8_t len)
+{
+    struct {
+        uint32_t parent_inode;
+        const char* name;
+        uint8_t name_len;
+    } args = { parent, name, len };
+
+    int8_t ret = -1;
+    syscall(10, (uint32_t)&args, (uint32_t)&ret, 0);
+    return ret;
+}
+
+// ──────────────────────────────────────────────────────────
+// SHELL STATE
+// ──────────────────────────────────────────────────────────
 char cmd_buffer[CMD_BUFFER_SIZE];
 char* argv[MAX_ARGS];
 int argc;
-// Inode direktori saat ini. Dimulai dari 1 (root).
-uint32_t current_inode = 1; 
+uint32_t current_inode = 1;
 
-// Deklarasi fungsi command
-void cmd_ls();
-void cmd_cat(char* filename);
-void cmd_cd(char* dirname);
-void cmd_mkdir(char* dirname);
-void cmd_rm(char* filename);
-
-/** @brief Membaca satu baris perintah dari user */
+// ──────────────────────────────────────────────────────────
+// INPUT HANDLING
+// ──────────────────────────────────────────────────────────
 void read_command() {
     int i = 0;
     char c;
-    memset(cmd_buffer, 0, CMD_BUFFER_SIZE); // Bersihkan buffer
+    memset(cmd_buffer, 0, CMD_BUFFER_SIZE);
 
     while (i < CMD_BUFFER_SIZE - 1) {
         c = getchar();
-        if (c == 0) continue; // Buffer keyboard kosong
+        if (c == 0) continue;
 
-        if (c == '\n') { // Enter
-            cmd_buffer[i] = '\0';
-            syscall(5, (uint32_t)'\n', DEFAULT_COLOR, 0); // Echo newline
+        if (c == '\n') {
+            syscall(5, '\n', DEFAULT_COLOR, 0);
+            cmd_buffer[i] = 0;
             return;
-        } else if (c == '\b') { // Backspace
+        }
+        else if (c == '\b') {
             if (i > 0) {
                 i--;
-                cmd_buffer[i] = '\0';
-                syscall(5, (uint32_t)'\b', DEFAULT_COLOR, 0); // Echo backspace
+                cmd_buffer[i] = 0;
+                syscall(5, '\b', DEFAULT_COLOR, 0);
             }
-        } else {
-            cmd_buffer[i] = c;
-            syscall(5, (uint32_t)c, DEFAULT_COLOR, 0); // Echo karakter
-            i++;
+        }
+        else {
+            cmd_buffer[i++] = c;
+            syscall(5, c, DEFAULT_COLOR, 0);
         }
     }
-    // Jika buffer penuh, selesaikan saja
-    cmd_buffer[i] = '\0';
-    syscall(5, (uint32_t)'\n', DEFAULT_COLOR, 0);
 }
 
-/** @brief Mem-parsing buffer perintah menjadi argc dan argv */
 void parse_command() {
     argc = 0;
-    char* token = strtok(cmd_buffer, " "); // Pisahkan dengan spasi
-    while (token != NULL && argc < MAX_ARGS) {
-        argv[argc] = token;
-        argc++;
+    char* token = strtok(cmd_buffer, " ");
+    while (token && argc < MAX_ARGS) {
+        argv[argc++] = token;
         token = strtok(NULL, " ");
     }
 }
 
-/** @brief Mengevaluasi dan menjalankan perintah */
-void eval_command() {
-    if (argc == 0) {
-        return; // Tidak ada input
+// ──────────────────────────────────────────────────────────
+// COMMAND: ls
+// ──────────────────────────────────────────────────────────
+void cmd_ls() {
+    uint8_t buf[BLOCK_SIZE * 4];
+
+    struct EXT2DriverRequest req = {
+        .buf = buf,
+        .name = ".",
+        .name_len = 1,
+        .parent_inode = current_inode,
+        .buffer_size = sizeof(buf)
+    };
+
+    if (read_directory(&req) != 0) {
+        puts("ls: cannot read directory\n", ERROR_COLOR);
+        return;
     }
 
-    if (strcmp(argv[0], "ls") == 0) {
-        cmd_ls();
-    } else if (strcmp(argv[0], "cat") == 0) {
-        if (argc > 1) {
-            cmd_cat(argv[1]);
-        } else {
-            puts("cat: missing operand\n", ERROR_COLOR);
+    uint32_t off = 0;
+    struct EXT2DirectoryEntry* e = (struct EXT2DirectoryEntry*)buf;
+
+    while (off < BLOCK_SIZE) {
+        if (e->inode != 0) {
+            char name[256] = {0};
+            memcpy(name, (void*)e + sizeof(struct EXT2DirectoryEntry), e->name_len);
+
+            puts(name, DEFAULT_COLOR);
+            if (e->file_type == EXT2_FT_DIR) puts("/", DIR_COLOR);
+            puts("  ", DEFAULT_COLOR);
         }
-    } else if (strcmp(argv[0], "cd") == 0) {
-        if (argc > 1) {
-            cmd_cd(argv[1]);
-        } else {
-            puts("cd: missing operand\n", ERROR_COLOR);
+
+        off += e->rec_len;
+        e = (struct EXT2DirectoryEntry*)(buf + off);
+    }
+
+    puts("\n", DEFAULT_COLOR);
+}
+
+// ──────────────────────────────────────────────────────────
+// COMMAND: cat
+// ──────────────────────────────────────────────────────────
+void cmd_cat(char* fname) {
+    uint8_t buf[BLOCK_SIZE * 8];
+    memset(buf, 0, sizeof(buf));
+
+    struct EXT2DriverRequest req = {
+        .buf = buf,
+        .name = fname,
+        .name_len = strlen(fname),
+        .parent_inode = current_inode,
+        .buffer_size = sizeof(buf)-1
+    };
+
+    int8_t ret = read_file(&req);
+    if (ret != 0) {
+        puts("cat: cannot read file\n", ERROR_COLOR);
+        return;
+    }
+
+    puts((char*)buf, DEFAULT_COLOR);
+    puts("\n", DEFAULT_COLOR);
+}
+
+// ──────────────────────────────────────────────────────────
+// COMMAND: cd
+// ──────────────────────────────────────────────────────────
+void cmd_cd(char* dirname) {
+    struct EXT2DriverRequest req = {
+        .buf = NULL,
+        .name = dirname,
+        .name_len = strlen(dirname),
+        .parent_inode = current_inode
+    };
+
+    uint32_t ino = find_inode(&req);
+    if (ino == 0) {
+        puts("cd: directory not found\n", ERROR_COLOR);
+        return;
+    }
+
+    uint8_t test[1];
+    req.buf = test;
+    req.buffer_size = 1;
+
+    if (read_directory(&req) != 0) {
+        puts("cd: not a directory\n", ERROR_COLOR);
+        return;
+    }
+
+    current_inode = ino;
+}
+
+// ──────────────────────────────────────────────────────────
+// COMMAND: mkdir
+// ──────────────────────────────────────────────────────────
+void cmd_mkdir(char* dname) {
+    struct EXT2DriverRequest req = {
+        .buf = NULL,
+        .name = dname,
+        .name_len = strlen(dname),
+        .parent_inode = current_inode,
+        .buffer_size = 0
+    };
+
+    if (write_file(&req) != 0)
+        puts("mkdir: cannot create folder\n", ERROR_COLOR);
+}
+
+// ──────────────────────────────────────────────────────────
+// COMMAND: rm
+// ──────────────────────────────────────────────────────────
+void cmd_rm(char* fname) {
+    struct EXT2DriverRequest req = {
+        .buf = NULL,
+        .name = fname,
+        .name_len = strlen(fname),
+        .parent_inode = current_inode
+    };
+
+    if (delete_file(&req) != 0)
+        puts("rm: cannot delete\n", ERROR_COLOR);
+}
+
+// ──────────────────────────────────────────────────────────
+// COMMAND: cp
+// ──────────────────────────────────────────────────────────
+void cmd_cp(char* src, char* dst) {
+    uint8_t buf[BLOCK_SIZE * 16];
+    memset(buf, 0, sizeof(buf));
+
+    struct EXT2DriverRequest r = {
+        .buf = buf,
+        .name = src,
+        .name_len = strlen(src),
+        .parent_inode = current_inode,
+        .buffer_size = sizeof(buf)
+    };
+
+    if (read_file(&r) != 0) {
+        puts("cp: cannot read source\n", ERROR_COLOR);
+        return;
+    }
+
+    struct EXT2DriverRequest w = {
+        .buf = buf,
+        .name = dst,
+        .name_len = strlen(dst),
+        .parent_inode = current_inode,
+        .buffer_size = strlen((char*)buf)
+    };
+
+    if (write_file(&w) != 0)
+        puts("cp: cannot write\n", ERROR_COLOR);
+}
+
+// ──────────────────────────────────────────────────────────
+// COMMAND: mv (UNIX-METADATA)
+// ──────────────────────────────────────────────────────────
+// ──────────────────────────────────────────────────────────
+// COMMAND: mv (rename + move to directory)
+// ──────────────────────────────────────────────────────────
+void cmd_mv(char* src, char* dst) {
+    uint8_t buf[BLOCK_SIZE * 4];
+
+    struct EXT2DriverRequest req = {
+        .buf         = buf,
+        .name        = ".",
+        .name_len    = 1,
+        .parent_inode= current_inode,
+        .buffer_size = sizeof(buf)
+    };
+
+    // Baca isi direktori saat ini untuk mencari src dan dst
+    if (read_directory(&req) != 0) {
+        puts("mv: cannot read directory\n", ERROR_COLOR);
+        return;
+    }
+
+    uint32_t off = 0;
+    struct EXT2DirectoryEntry* e = (struct EXT2DirectoryEntry*) buf;
+
+    uint32_t src_ino = 0;
+    uint8_t  src_type = 0;
+    uint32_t dst_ino = 0;
+    uint8_t  dst_type = 0;
+
+    while (off < BLOCK_SIZE) {
+        if (e->inode != 0) {
+            char name[256] = {0};
+            memcpy(name, (void*)e + sizeof(struct EXT2DirectoryEntry), e->name_len);
+
+            if (strcmp(name, src) == 0) {
+                src_ino  = e->inode;
+                src_type = e->file_type;
+            }
+
+            if (strcmp(name, dst) == 0) {
+                dst_ino  = e->inode;
+                dst_type = e->file_type;
+            }
         }
-    } else if (strcmp(argv[0], "mkdir") == 0) {
-        if (argc > 1) {
-            cmd_mkdir(argv[1]);
-        } else {
-            puts("mkdir: missing operand\n", ERROR_COLOR);
+
+        off += e->rec_len;
+        e = (struct EXT2DirectoryEntry*)(buf + off);
+    }
+
+    if (src_ino == 0) {
+        puts("mv: source not found\n", ERROR_COLOR);
+        return;
+    }
+
+    // Kalau dst ada dan BUKAN directory → untuk aman, error saja
+    if (dst_ino != 0 && dst_type != EXT2_FT_DIR) {
+        puts("mv: destination already exists\n", ERROR_COLOR);
+        return;
+    }
+
+    int8_t ret;
+
+    if (dst_ino != 0 && dst_type == EXT2_FT_DIR) {
+        // --- CASE 1: mv file1 folder1  → move ke dalam folder1 ---
+        ret = syscall_add_entry(
+            dst_ino,            // parent = folder
+            src_ino,            // child  = inode sumber
+            src,                // nama tetap src
+            (uint8_t)strlen(src),
+            src_type            // tipe tetap (file / dir)
+        );
+        if (ret != 0) {
+            puts("mv: cannot move to directory\n", ERROR_COLOR);
+            return;
         }
-    } else if (strcmp(argv[0], "rm") == 0) {
-        if (argc > 1) {
-            cmd_rm(argv[1]);
-        } else {
-            puts("rm: missing operand\n", ERROR_COLOR);
+
+        // hapus entry lama di direktori saat ini
+        ret = syscall_remove_entry(
+            current_inode,
+            src,
+            (uint8_t)strlen(src)
+        );
+        if (ret != 0) {
+            puts("mv: warning: cannot remove old entry\n", ERROR_COLOR);
+        }
+    } else {
+        // --- CASE 2: mv file1 file2  → rename di direktori yang sama ---
+        ret = syscall_add_entry(
+            current_inode,      // parent tetap direktori saat ini
+            src_ino,
+            dst,
+            (uint8_t)strlen(dst),
+            src_type
+        );
+        if (ret != 0) {
+            puts("mv: cannot rename\n", ERROR_COLOR);
+            return;
+        }
+
+        ret = syscall_remove_entry(
+            current_inode,
+            src,
+            (uint8_t)strlen(src)
+        );
+        if (ret != 0) {
+            puts("mv: warning: cannot remove old entry\n", ERROR_COLOR);
         }
     }
+}
+
+
+// ──────────────────────────────────────────────────────────
+// COMMAND: find (DFS)
+// ──────────────────────────────────────────────────────────
+void dfs_find(uint32_t inode, char* target, char* path) {
+    uint8_t buf[BLOCK_SIZE * 4];
+
+    struct EXT2DriverRequest req = {
+        .buf = buf,
+        .name = ".",
+        .name_len = 1,
+        .parent_inode = inode,
+        .buffer_size = sizeof(buf)
+    };
+
+    if (read_directory(&req) != 0) return;
+
+    uint32_t off = 0;
+    struct EXT2DirectoryEntry* e = (struct EXT2DirectoryEntry*)buf;
+
+    while (off < BLOCK_SIZE) {
+        if (e->inode != 0) {
+            char name[256] = {0};
+            memcpy(name, (void*)e + sizeof(struct EXT2DirectoryEntry), e->name_len);
+
+            if (strcmp(name, target) == 0) {
+                puts(path, DEFAULT_COLOR);
+                puts("/", DEFAULT_COLOR);
+                puts(name, DEFAULT_COLOR);
+                puts("\n", DEFAULT_COLOR);
+            }
+
+            if (e->file_type == EXT2_FT_DIR &&
+                strcmp(name, ".") != 0 &&
+                strcmp(name, "..") != 0)
+            {
+                char np[256];
+                memset(np, 0, sizeof(np));
+                strcpy(np, path);
+                strcat(np, "/");
+                strcat(np, name);
+                dfs_find(e->inode, target, np);
+            }
+        }
+
+        off += e->rec_len;
+        e = (struct EXT2DirectoryEntry*)(buf + off);
+    }
+}
+
+void cmd_find(char* name) {
+    dfs_find(1, name, "");
+}
+
+// Helper sederhana pengganti strstr: cek apakah `pat` muncul di `text`
+static int str_contains(const char *text, const char *pat) {
+    uint32_t n = strlen(text);
+    uint32_t m = strlen(pat);
+
+    if (m == 0)
+        return 1;
+    if (m > n)
+        return 0;
+
+    for (uint32_t i = 0; i <= n - m; i++) {
+        uint32_t j = 0;
+        while (j < m && text[i + j] == pat[j]) {
+            j++;
+        }
+        if (j == m) {
+            return 1;   // ketemu
+        }
+    }
+    return 0;           // tidak ketemu
+}
+
+// ──────────────────────────────────────────────────────────
+// COMMAND: grep
+// ──────────────────────────────────────────────────────────
+void cmd_grep() {
+    if (argc < 3) {
+        puts("Usage: grep <pattern> <file>\n", ERROR_COLOR);
+        return;
+    }
+
+    const char *pat = argv[1];
+    const char *filename = argv[2];
+
+    // buffer file (boleh sesuaikan ukuran dengan implementasimu)
+    char buf[BLOCK_SIZE * 4];
+    struct EXT2DriverRequest req = {
+        .buf         = buf,
+        .buffer_size = sizeof(buf),
+        .parent_inode= current_inode,
+        .name        = (char*)filename,
+        .name_len    = strlen(filename),
+    };
+
+    int8_t ret = read_file(&req);
+    if (ret != 0) {
+        puts("grep: cannot open file\n", ERROR_COLOR);
+        return;
+    }
+
+    // pastikan null-terminated
+    if (req.buffer_size > 0)
+        buf[req.buffer_size - 1] = '\0';
+
+    char *p = buf;
+    char *line_start = p;
+
+    while (*p) {
+        if (*p == '\n' || *p == '\r') {
+            char saved = *p;
+            *p = '\0';
+
+            if (str_contains(line_start, pat)) {
+                puts(line_start, DEFAULT_COLOR);
+                puts("\n", DEFAULT_COLOR);
+            }
+
+            *p = saved;
+            line_start = p + 1;
+        }
+        p++;
+    }
+
+    // proses line terakhir kalau tidak diakhiri newline
+    if (line_start < p) {
+        if (str_contains(line_start, pat)) {
+            puts(line_start, DEFAULT_COLOR);
+            puts("\n", DEFAULT_COLOR);
+        }
+    }
+}
+
+
+// ──────────────────────────────────────────────────────────
+// COMMAND DISPATCH
+// ──────────────────────────────────────────────────────────
+void eval_command() {
+    if (argc == 0) return;
+
+    if (!strcmp(argv[0], "ls")) cmd_ls();
+    else if (!strcmp(argv[0], "cat") && argc >= 2) cmd_cat(argv[1]);
+    else if (!strcmp(argv[0], "cd") && argc >= 2) cmd_cd(argv[1]);
+    else if (!strcmp(argv[0], "mkdir") && argc >= 2) cmd_mkdir(argv[1]);
+    else if (!strcmp(argv[0], "rm") && argc >= 2) cmd_rm(argv[1]);
+    else if (!strcmp(argv[0], "cp") && argc == 3) cmd_cp(argv[1], argv[2]);
+    else if (!strcmp(argv[0], "mv") && argc == 3) cmd_mv(argv[1], argv[2]);
+    else if (!strcmp(argv[0], "find") && argc == 2) cmd_find(argv[1]);
+    else if (!strcmp(argv[0], "grep") && argc == 3) cmd_grep(argv[1], argv[2]);
     else {
         puts("Unknown command: ", ERROR_COLOR);
         puts(argv[0], ERROR_COLOR);
@@ -171,168 +569,20 @@ void eval_command() {
     }
 }
 
-/** @brief Entry point program shell */
+// ──────────────────────────────────────────────────────────
+// MAIN LOOP
+// ──────────────────────────────────────────────────────────
 int main(void) {
     activate_keyboard();
+
     puts("Selamat datang di tapOS!\n", 0x0E);
 
-    while (true) {
+    while (1) {
         puts("user@tapOS:~$ ", PROMPT_COLOR);
         read_command();
         parse_command();
         eval_command();
     }
-    return 0; // Tidak akan pernah tercapai
-}
 
-// --- Implementasi Perintah ---
-
-/** @brief Implementasi 'ls' */
-void cmd_ls() {
-    // Buffer untuk menampung entri direktori
-    // Alokasikan di stack. 4 blok = 2048 bytes.
-    uint8_t dir_buffer[BLOCK_SIZE * 4]; 
-    
-    struct EXT2DriverRequest ls_req = {
-        .buf = dir_buffer,
-        .name = ".", 
-        .name_len = 1,
-        .parent_inode = current_inode,
-        .buffer_size = BLOCK_SIZE * 4
-    };
-
-    // Gunakan syscall 1 (read_directory)
-    int8_t ret = read_directory(&ls_req);
-    
-    if (ret != 0) {
-        puts("ls: cannot read directory\n", ERROR_COLOR);
-        return;
-    }
-
-    // Loop melalui buffer sebagai EXT2DirectoryEntry
-    uint32_t offset = 0;
-    
-    struct EXT2DirectoryEntry* entry = (struct EXT2DirectoryEntry*) dir_buffer;
-    
-    while (offset < BLOCK_SIZE) {
-        if (entry->inode == 0) { // Entri tidak terpakai
-            offset += entry->rec_len;
-            entry = (struct EXT2DirectoryEntry*)(dir_buffer + offset);
-            continue;
-        }
-
-        // Ambil nama file
-        char filename[256];
-        memset(filename, 0, 256);
-        memcpy(filename, (void*)entry + sizeof(struct EXT2DirectoryEntry), entry->name_len);
-        
-        puts(filename, DEFAULT_COLOR);
-        
-        if (entry->file_type == EXT2_FT_DIR) {
-            puts("/", DIR_COLOR); 
-        }
-        puts("  ", DEFAULT_COLOR); // Spasi
-
-        offset += entry->rec_len;
-        if (entry->rec_len == 0) break; // Antisipasi rec_len rusak
-        entry = (struct EXT2DirectoryEntry*)(dir_buffer + offset);
-    }
-    puts("\n", DEFAULT_COLOR);
-}
-
-/** @brief Implementasi 'cat' */
-void cmd_cat(char* filename) {
-    // Buffer untuk isi file
-    uint8_t file_buffer[BLOCK_SIZE * 8]; // Max 4KB
-    memset(file_buffer, 0, BLOCK_SIZE * 8); // Pastikan buffer bersih
-    
-    struct EXT2DriverRequest req = {
-        .buf = file_buffer,
-        .name = filename,
-        .name_len = strlen(filename),
-        .parent_inode = current_inode,
-        .buffer_size = BLOCK_SIZE * 8 - 1 // Sisakan 1 byte untuk null terminator
-    };
-    
-    int8_t ret = read_file(&req); // Syscall 0
-    
-    if (ret == 1) {
-        puts("cat: '", ERROR_COLOR);
-        puts(filename, ERROR_COLOR);
-        puts("' is a directory\n", ERROR_COLOR);
-    } else if (ret == 3) {
-        puts("cat: file not found\n", ERROR_COLOR);
-    } else if (ret != 0) {
-        puts("cat: error reading file\n", ERROR_COLOR);
-    } else {
-        puts((char*)file_buffer, DEFAULT_COLOR);
-        puts("\n", DEFAULT_COLOR);
-    }
-}
-
-/** @brief Implementasi 'cd' */
-void cmd_cd(char* dirname) {
-    struct EXT2DriverRequest req = {0};
-    req.parent_inode = current_inode;
-    req.name = dirname;
-    req.name_len = strlen(dirname);
-
-    // 1. Panggil syscall 8 untuk menemukan inode
-    uint32_t new_inode = find_inode(&req);
-
-    if (new_inode == 0) {
-        puts("cd: directory not found\n", ERROR_COLOR);
-        return;
-    }
-
-    uint8_t dummy_buf[1];
-    req.buf = dummy_buf;
-    req.buffer_size = 1;
-
-    int8_t ret = read_directory(&req);
-
-    if (ret == 1) {
-        puts("cd: not a directory\n", ERROR_COLOR);
-    } else if (ret == 0 || ret == 2) {
-        current_inode = new_inode;
-    } else {
-        puts("cd: read error\n", ERROR_COLOR);
-    }
-}
-
-/** @brief Implementasi 'mkdir' */
-void cmd_mkdir(char* dirname) {
-    struct EXT2DriverRequest req = {0};
-    req.parent_inode = current_inode;
-    req.name = dirname;
-    req.name_len = strlen(dirname);
-    req.buffer_size = 0; 
-
-    // Panggil syscall 2 (write)
-    int8_t ret = write_file(&req);
-
-    if (ret == 1) { // Error code 1 = "Entry sudah ada"
-        puts("mkdir: directory already exists\n", ERROR_COLOR);
-    } else if (ret != 0) {
-        puts("mkdir: an error occurred\n", ERROR_COLOR);
-    }
-}
-
-/** @brief Implementasi 'rm' */
-void cmd_rm(char* filename) {
-    struct EXT2DriverRequest req = {0};
-    req.parent_inode = current_inode;
-    req.name = filename;
-    req.name_len = strlen(filename);
-
-    // Panggil syscall 3 (delete)
-    int8_t ret = delete_file(&req);
-
-    if (ret == 1) {
-        puts("rm: file or directory not found\n", ERROR_COLOR);
-    } else if (ret == 2) {
-        puts("rm: directory is not empty\n", ERROR_COLOR);
-    } else if (ret != 0) {
-        puts("rm: an error occurred\n", ERROR_COLOR);
-    }
+    return 0;
 }

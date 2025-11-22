@@ -4,6 +4,11 @@
 #include "header/driver/framebuffer.h"
 #include "header/filesystem/ext2.h"
 
+// Tambahkan di bagian atas interrupt.c (setelah include)
+extern int8_t add_entry_to_dir(uint32_t parent_inode_number, uint32_t child_inode_number,
+                               const char *name, uint8_t name_len, uint8_t file_type);
+extern int8_t remove_entry_from_dir(uint32_t parent_inode_number, const char *name, uint8_t name_len);
+
 extern int8_t read_directory(struct EXT2DriverRequest *request);
 extern int8_t read(struct EXT2DriverRequest request);
 extern int8_t write(struct EXT2DriverRequest *request);
@@ -164,6 +169,42 @@ void syscall_handler(struct InterruptFrame frame) {
                 );
             }
             break;
+        case 9: // add_entry_to_dir
+            {
+                struct {
+                    uint32_t parent_inode;
+                    uint32_t child_inode;
+                    const char* name;
+                    uint8_t name_len;
+                    uint8_t type;
+                } *args = (void*) frame.cpu.general.ebx;
+
+                *((int8_t*) frame.cpu.general.ecx) = add_entry_to_dir(
+                    args->parent_inode,
+                    args->child_inode,
+                    args->name,
+                    args->name_len,
+                    args->type
+                );
+            }
+            break;
+
+        case 10: // remove_entry_from_dir
+            {
+                struct {
+                    uint32_t parent_inode;
+                    const char* name;
+                    uint8_t name_len;
+                } *args = (void*) frame.cpu.general.ebx;
+
+                *((int8_t*) frame.cpu.general.ecx) = remove_entry_from_dir(
+                    args->parent_inode,
+                    args->name,
+                    args->name_len
+                );
+            }
+            break;
+
 
         default:
             // Layanan tidak dikenal
