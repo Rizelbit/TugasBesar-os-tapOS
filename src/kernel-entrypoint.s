@@ -118,10 +118,13 @@ kernel_execute_user_program:
     mov eax, 0x20 | 0x3
     push eax 
     
-    ; Dorong ESP user. Kita set ke 4MB (dikurangi 4)
-    ; Sesuai layout memori di buku
-    mov eax, 0x400000 - 4 
+    ; --- PERUBAHAN DI SINI ---
+    ; Dorong ESP user. 
+    ; Ganti dari 0x400000 - 4 menjadi 0xC0000000 - 4
+    ; Ini sesuai dengan layout memori User Space yang berakhir di 0xC0000000
+    mov eax, 0xC0000000 - 4 
     push eax
+    ; -------------------------
     
     ; Dorong EFLAGS (Nyalakan interrupt)
     pushf

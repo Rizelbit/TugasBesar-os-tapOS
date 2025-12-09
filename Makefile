@@ -30,7 +30,8 @@ KERNEL_OBJS = $(OUTPUT_FOLDER)/kernel-entrypoint.o \
               $(OUTPUT_FOLDER)/interrupt.o \
               $(OUTPUT_FOLDER)/keyboard.o \
               $(OUTPUT_FOLDER)/disk.o \
-              $(OUTPUT_FOLDER)/ext2.o
+              $(OUTPUT_FOLDER)/ext2.o \
+			  $(OUTPUT_FOLDER)/process.o \
 
 # Target utama
 all: build disk
@@ -86,6 +87,10 @@ $(OUTPUT_FOLDER)/disk.o: $(SOURCE_FOLDER)/disk.c
 	@$(CC) $(CFLAGS) $< -o $@
 
 $(OUTPUT_FOLDER)/ext2.o: $(SOURCE_FOLDER)/ext2.c
+	@$(CC) $(CFLAGS) $< -o $@
+	
+$(OUTPUT_FOLDER)/process.o: $(SOURCE_FOLDER)/process/process.c
+	@mkdir -p $(OUTPUT_FOLDER)
 	@$(CC) $(CFLAGS) $< -o $@
 
 # Melakukan linking kernel
