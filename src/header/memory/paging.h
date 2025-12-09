@@ -14,6 +14,8 @@
 // Maximum usable page frame. Default count: 128 / 4 = 32 page frame
 #define PAGE_FRAME_MAX_COUNT ((SYSTEM_MEMORY_MB << 20) / PAGE_FRAME_SIZE)
 
+#define PAGING_DIRECTORY_TABLE_MAX_COUNT 32
+
 // Operating system page directory, using page size PAGE_FRAME_SIZE (4 MiB)
 extern struct PageDirectory _paging_kernel_page_directory;
 
@@ -102,5 +104,10 @@ void paging_set_page_flags(
     bool user_bit, 
     bool write_bit
 );
+
+struct PageDirectory* paging_create_new_page_directory(void);
+bool paging_free_page_directory(struct PageDirectory *page_dir);
+struct PageDirectory* paging_get_current_page_directory_addr(void);
+void paging_use_page_directory(struct PageDirectory *page_dir_virtual_addr);
 
 #endif

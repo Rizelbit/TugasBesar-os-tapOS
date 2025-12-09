@@ -136,3 +136,77 @@ void paging_set_page_flags(
         flush_single_tlb(virtual_addr);
     }
 }
+
+struct PageDirectory* paging_create_new_page_directory(void) {
+    uint32_t physical_frame_index = 0;
+    bool found = false;
+    for (int i = 1; i < PAGE_FRAME_MAX_COUNT; i++) {
+        if (!page_manager_state.page_frame_map[i]) {
+            physical_frame_index = i;
+            found = true;
+            break;
+        }
+    }
+    if (!found) return NULL;
+
+    page_manager_state.page_frame_map[physical_frame_index] = true;
+    page_manager_state.free_page_frame_count--;
+
+    // Alamat fisik PD baru
+    void* phys_addr = (void*)(physical_frame_index * PAGE_FRAME_SIZE);
+
+    // Agar bisa ditulis, kita petakan phys_addr ke virtual 0x0 (Temporary)
+    // di Page Directory Kernel saat ini.
+    struct PageDirectoryEntry flags = {
+        .present_bit = 1,
+        .write_bit   = 1,
+        .use_pagesize_4_mb = 1,
+        .lower_address = physical_frame_index 
+    };
+    
+    // Simpan entry lama 0x0
+    struct PageDirectoryEntry old_entry = _paging_kernel_page_directory.table[0];
+    
+    // Update mapping sementara
+    _paging_kernel_page_directory.table[0] = flags;
+    flush_single_tlb((void*)0);
+
+    // Sekarang virtual 0x0 menunjuk ke frame baru. Kita bisa memset.
+    struct PageDirectory* new_pd_virt = (struct PageDirectory*) 0;
+    memset(new_pd_virt, 0, sizeof(struct PageDirectory));
+
+    // Copy Kernel Higher Half (wajib agar kernel tetap jalan saat switch ke PD ini)
+    // Offset 0x300 = 768 (mulai 3GB)
+    for (unsigned int i = 0x300; i < 1024; i++) {
+        new_pd_virt->table[i] = _paging_kernel_page_directory.table[i];
+    }
+
+    // Kembalikan mapping 0x0 ke aslinya (Identity Map 0-4MB)
+    _paging_kernel_page_directory.table[0] = old_entry;
+    flush_single_tlb((void*)0);
+
+    // Kembalikan ALAMAT FISIK (karena akan dimasukkan ke CR3 / diedit lewat mapping)
+    return (struct PageDirectory*) phys_addr;
+}
+
+bool paging_free_page_directory(struct PageDirectory *page_dir) {
+    uint32_t phys_addr = (uint32_t)page_dir;
+    uint32_t frame_index = phys_addr / PAGE_FRAME_SIZE;
+
+    if (frame_index > 0 && frame_index < PAGE_FRAME_MAX_COUNT) {
+        page_manager_state.page_frame_map[frame_index] = false;
+        page_manager_state.free_page_frame_count++;
+        return true;
+    }
+    return false;
+}
+
+struct PageDirectory* paging_get_current_page_directory_addr(void) {
+    uint32_t cr3;
+    asm volatile("mov %%cr3, %0" : "=r"(cr3));
+    return (struct PageDirectory*) cr3;
+}
+
+void paging_use_page_directory(struct PageDirectory *page_dir_virtual_addr) {
+    asm volatile("mov %0, %%cr3" : : "r"(page_dir_virtual_addr) : "memory");
+}
