@@ -164,9 +164,12 @@ void syscall_handler(struct InterruptFrame frame) {
                 );
             }
             break;
+        case 9:
+            framebuffer_clear();
+            framebuffer_set_cursor(0, 0);
+            break;
 
         default:
-            // Layanan tidak dikenal
             break;
     }
 }

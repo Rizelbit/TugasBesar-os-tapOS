@@ -82,6 +82,33 @@ void kernel_puts(const char* str, uint32_t count, uint8_t color) {
     }
 }
 
+#define TEMP_BUF 0x00000000
+
+void load_ascii_wallpaper() {
+    // 1. Alokasikan page 0 agar bisa kita tulis
+    paging_allocate_user_page_frame(&_paging_kernel_page_directory, (void*)TEMP_BUF);
+    paging_set_page_flags(&_paging_kernel_page_directory, (void*)TEMP_BUF, false, true);
+
+    // 2. Baca file wallpaper.txt
+    struct EXT2DriverRequest request = {
+        .buf         = (void*) TEMP_BUF,
+        .name        = "wallpaper.txt",
+        .name_len    = 13,
+        .parent_inode = 1,
+        .buffer_size = 0x100000,
+    };
+    
+    if (read(request) == 0) {
+        // 3. Print ke layar dengan warna spesial (misal Cyan 0xB)
+        // Kita anggap file teks biasa (ASCII)
+        char* art = (char*) TEMP_BUF;
+        kernel_puts(art, strlen(art), 0xB); 
+        kernel_puts("\n\n", 2, 0xF);
+    } else {
+        kernel_puts("Wallpaper not found.\n", 21, 0xC);
+    }
+}
+
 // --- FUNGSI DEBUG PRINT ---
 void print_debug(const char* str, uint8_t col) {
     int i = 0;
@@ -105,6 +132,8 @@ void kernel_setup(void) {
     initialize_filesystem_ext2();
     
     // print_debug("S2:FS OK", 15); // Checkpoint 2
+
+    load_ascii_wallpaper();
 
     // --- Implementasi Chapter 3.2.5 ---
     

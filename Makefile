@@ -143,8 +143,16 @@ user-shell: $(SOURCE_FOLDER)/crt0.s $(SOURCE_FOLDER)/user-shell.c $(SOURCE_FOLDE
 	@rm -f *.o
 
 # Target bantu untuk memasukkan 'shell' ke 'storage.bin'
-insert-files: inserter user-shell disk
+insert-files: inserter user-shell
+	@echo Resetting disk image...
+	@rm -f $(OUTPUT_FOLDER)/$(DISK_NAME).bin
+	@qemu-img create -f raw $(OUTPUT_FOLDER)/$(DISK_NAME).bin 4M
+	
 	@echo Inserting shell into root directory...
 	@$(OUTPUT_FOLDER)/inserter $(OUTPUT_FOLDER)/shell 1 $(OUTPUT_FOLDER)/$(DISK_NAME).bin
+	
 	@echo Inserting intro.txt file into root directory...
 	@$(OUTPUT_FOLDER)/inserter src/intro.txt 1 $(OUTPUT_FOLDER)/$(DISK_NAME).bin
+	
+	@echo Inserting wallpaper.txt file into root directory...
+	@$(OUTPUT_FOLDER)/inserter src/wallpaper.txt 1 $(OUTPUT_FOLDER)/$(DISK_NAME).bin

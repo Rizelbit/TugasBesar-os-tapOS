@@ -75,6 +75,11 @@ uint32_t find_inode(struct EXT2DriverRequest* req) {
     return inode_num;
 }
 
+/** @brief Syscall 9: Membersihkan layar (Clear Screen) */
+void syscall_clear() {
+    syscall(9, 0, 0, 0);
+}
+
 // State Shell
 char cmd_buffer[CMD_BUFFER_SIZE];
 char* argv[MAX_ARGS];
@@ -92,6 +97,7 @@ int cmd_cp(char* src, char* dst);
 void cmd_mv(char* src, char* dst);
 void cmd_find(char* filename);
 void cmd_grep(char* pattern, char* filename);
+void cmd_clear();
 
 int copy_recursive(uint32_t src_inode, uint32_t dst_parent_inode, char* dst_name);
 void find_recursive(uint32_t current_inode, char* current_path, char* target_name);
@@ -177,6 +183,9 @@ void eval_command() {
     else if (!strcmp(argv[0], "grep")) {
         if (argc >= 3) cmd_grep(argv[1], argv[2]);
         else puts("Usage: grep <pattern> <file>\n", ERROR_COLOR);
+    }
+    else if (!strcmp(argv[0], "clear")) {
+        cmd_clear();
     }
     else {
         puts("Unknown command: ", ERROR_COLOR);
@@ -713,5 +722,29 @@ void cmd_grep(char* pattern, char* filename) {
 
         line = strtok(NULL, "\n");
         line_num++;
+    }
+}
+
+void cmd_clear() {
+    syscall_clear();
+
+    uint8_t buffer[BLOCK_SIZE * 8];
+    memset(buffer, 0, sizeof(buffer));
+
+    struct EXT2DriverRequest req = {
+        .buf = buffer,
+        .name = "wallpaper.txt",
+        .name_len = 13,
+        .parent_inode = 1, // Root inode
+        .buffer_size = sizeof(buffer) - 1
+    };
+
+    int8_t ret = read_file(&req);
+
+    if (ret == 0) {
+        puts((char*)buffer, 0x0B); 
+        puts("\n", DEFAULT_COLOR);
+    } else {
+        puts("Wallpaper not found.\n", ERROR_COLOR);
     }
 }
