@@ -11,6 +11,7 @@
 #include "header/stdlib/string.h"
 #include "header/memory/paging.h"
 #include "header/process/process.h"
+#include "header/scheduler/scheduler.h"
 
 extern void load_gdt(struct GDTR* gdtr);
 extern struct EXT2Superblock superblock;
@@ -154,12 +155,7 @@ void kernel_setup(void) {
         while(true);
     }
 
-    // 5. Switch ke Process 0 (Shell)
-    struct ProcessControlBlock *pcb = &_process_list[pid - 1];
-    paging_use_page_directory(pcb->context.page_directory_virtual_addr);
-
-    // 6. Eksekusi
-    kernel_execute_user_program((void*) 0x00000000);
+    scheduler_init();
 
     while (true);
 }

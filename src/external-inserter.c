@@ -111,8 +111,8 @@ int main(int argc, char *argv[]) {
     struct EXT2DriverRequest request;
     request.buf = file_buffer;
     request.buffer_size = filesize;
-    request.name = (char*)file_name; // Gunakan nama file yang sudah diekstrak
-    request.name_len = file_name_len; // Gunakan panjang nama file yang benar
+    request.name = (char*)file_name;
+    request.name_len = file_name_len;
     request.parent_inode = parent_inode;
     
     int8_t retcode = write(&request);

@@ -32,6 +32,8 @@ KERNEL_OBJS = $(OUTPUT_FOLDER)/kernel-entrypoint.o \
               $(OUTPUT_FOLDER)/disk.o \
               $(OUTPUT_FOLDER)/ext2.o \
 			  $(OUTPUT_FOLDER)/process.o \
+			  $(OUTPUT_FOLDER)/scheduler.o \
+              $(OUTPUT_FOLDER)/context-switch.o \
 
 # Target utama
 all: build disk
@@ -92,6 +94,13 @@ $(OUTPUT_FOLDER)/ext2.o: $(SOURCE_FOLDER)/ext2.c
 $(OUTPUT_FOLDER)/process.o: $(SOURCE_FOLDER)/process/process.c
 	@mkdir -p $(OUTPUT_FOLDER)
 	@$(CC) $(CFLAGS) $< -o $@
+
+$(OUTPUT_FOLDER)/scheduler.o: $(SOURCE_FOLDER)/scheduler/scheduler.c
+	@mkdir -p $(OUTPUT_FOLDER)
+	@$(CC) $(CFLAGS) $< -o $@
+
+$(OUTPUT_FOLDER)/context-switch.o: $(SOURCE_FOLDER)/scheduler/context-switch.s
+	@$(ASM) $(AFLAGS) $< -o $@
 
 # Melakukan linking kernel
 kernel: $(KERNEL_OBJS)
