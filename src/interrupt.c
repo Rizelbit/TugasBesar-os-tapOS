@@ -3,6 +3,7 @@
 #include "header/cpu/gdt.h"
 #include "header/driver/framebuffer.h"
 #include "header/filesystem/ext2.h"
+#include "header/scheduler/scheduler.h"
 
 extern int8_t read_directory(struct EXT2DriverRequest *request);
 extern int8_t read(struct EXT2DriverRequest request);
@@ -79,6 +80,11 @@ void main_interrupt_handler(struct InterruptFrame frame) {
 
         case 0x30: // System Call
             syscall_handler(frame);
+            break;
+
+        case PIC1_OFFSET + IRQ_TIMER:
+            pic_ack(frame.int_number);
+            scheduler_switch_to_next_process();
             break;
 
         case PIC1_OFFSET + IRQ_KEYBOARD: // Vektor 0x21

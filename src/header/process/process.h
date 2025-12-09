@@ -11,10 +11,12 @@
 #define PROCESS_PAGE_FRAME_COUNT_MAX 8
 #define PROCESS_COUNT_MAX 16
 
+// Ukuran Kernel Stack untuk setiap proses (8KB)
+#define KERNEL_PROCESS_STACK_SIZE 8192
+
 #define CPU_EFLAGS_BASE_FLAG               0x2
 #define CPU_EFLAGS_FLAG_INTERRUPT_ENABLE   0x200
 
-// Process State (4.1.2.2)
 typedef enum PROCESS_STATE {
     PROCESS_STATE_READY,
     PROCESS_STATE_RUNNING,
@@ -22,34 +24,29 @@ typedef enum PROCESS_STATE {
     PROCESS_STATE_TERMINATED
 } PROCESS_STATE;
 
-/**
- * Process Context (4.1.2.1)
- */
 struct Context {
-    // CPU Register (sesuai pushad)
+    // General Purpose Registers
     uint32_t edi;
     uint32_t esi;
     uint32_t ebp;
-    uint32_t esp;
+    uint32_t esp; // Kernel Stack Pointer
     uint32_t ebx;
     uint32_t edx;
     uint32_t ecx;
     uint32_t eax;
 
-    // Segment & Flags (sesuai iret stack)
-    uint32_t eip;
-    uint32_t cs;
+    // EIP, CS, EFLAGS
+    uint32_t eip; // Instruction Pointer
+    uint32_t cs;  // Code Segment
     uint32_t eflags;
-    uint32_t esp0;
+
+    uint32_t esp0; 
     uint32_t ss0;
 
     // Memory
     struct PageDirectory *page_directory_virtual_addr;
-};
+} __attribute__((packed));
 
-/**
- * Process Control Block (4.1.2.3)
- */
 struct ProcessControlBlock {
     struct {
         uint32_t pid;
@@ -66,6 +63,8 @@ struct ProcessControlBlock {
 };
 
 extern struct ProcessControlBlock _process_list[PROCESS_COUNT_MAX];
+
+extern uint8_t process_kernel_stacks[PROCESS_COUNT_MAX][KERNEL_PROCESS_STACK_SIZE];
 
 int32_t process_create_user_process(struct EXT2DriverRequest request);
 
