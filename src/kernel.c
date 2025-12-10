@@ -94,7 +94,6 @@ void show_splash_screen() {
     for (int i=0; i<6; i++) {
         int col = (FRAMEBUFFER_WIDTH - strlen(logo[i])) / 2;
         int r = start_row + i;
-        // FIX 1: Mengubah 'int j' menjadi 'uint32_t j'
         for(uint32_t j=0; j<strlen(logo[i]); j++) { 
             framebuffer_write(r, col + j, logo[i][j], 0xE, 0x1); // Kuning on Biru
         }
@@ -146,7 +145,6 @@ void kernel_setup(void) {
     int32_t pid = process_create_user_process(request);
     
     if (pid < 0) {
-        // Jika shell gagal, print error (menggunakan fungsi kernel_puts yang sudah ada scrolling)
         kernel_puts("PANIC: Failed to create shell process\n", 34, 0xC);
         while(true);
     }

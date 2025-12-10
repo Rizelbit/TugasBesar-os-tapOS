@@ -60,8 +60,12 @@ int32_t syscall_exec(struct ProcessCreateRequest* req) {
 void syscall_kill(uint32_t pid) {
     bool ret;
     syscall(13, pid, (uint32_t)&ret, 0);
-    if (ret) puts("Process killed.\n", OUTPUT_COLOR);
-    else puts("Failed to kill process.\n", ERROR_COLOR);
+    
+    if (ret) {
+        puts("Process killed.\n", OUTPUT_COLOR);
+    } else {
+        puts("Failed to kill process.\n", ERROR_COLOR);
+    }
 }
 
 void syscall_wait(uint32_t pid) {
@@ -100,8 +104,10 @@ void exec_program(char* prog_name, int p_argc, char* p_argv[]) {
 
     // 2. Jika tidak ada slash, cari di PATH
     bool has_slash = false;
-    for(size_t i=0; i<strlen(prog_name); i++) {
-        if(prog_name[i] == '/') has_slash = true;
+    for(size_t i = 0; i < strlen(prog_name); i++) {
+        if(prog_name[i] == '/') {
+            has_slash = true;
+        }
     }
 
     if (!has_slash) {
@@ -109,7 +115,10 @@ void exec_program(char* prog_name, int p_argc, char* p_argv[]) {
         for (int i = 0; i < path_count; i++) {
             memset(tmp_path, 0, 128);
             strcpy(tmp_path, path_dirs[i]);
-            if (path_dirs[i][strlen(path_dirs[i])-1] != '/') strcat(tmp_path, "/");
+            
+            if (path_dirs[i][strlen(path_dirs[i])-1] != '/') {
+                strcat(tmp_path, "/");
+            }
             strcat(tmp_path, prog_name);
             
             req.executable_path = tmp_path;
@@ -196,7 +205,9 @@ void read_command() {
 
     while (i < CMD_BUFFER_SIZE - 1) {
         c = getchar();
-        if (c == 0) continue;
+        if (c == 0) {
+            continue;
+        }
 
         if (c == '\n') {
             cmd_buffer[i] = '\0';
@@ -229,42 +240,68 @@ void parse_command() {
 }
 
 void eval_command() {
-    if (argc == 0) return;
+    if (argc == 0) {
+        return;
+    }
 
     if (!strcmp(argv[0], "ls")) {
         cmd_ls();
     }
     else if (!strcmp(argv[0], "cat")) {
-        if (argc >= 2) cmd_cat(argv[1]);
-        else puts("Usage: cat <file>\n", ERROR_COLOR);
+        if (argc >= 2) {
+            cmd_cat(argv[1]);
+        } else {
+            puts("Usage: cat <file>\n", ERROR_COLOR);
+        }
     }
     else if (!strcmp(argv[0], "cd")) {
-        if (argc >= 2) cmd_cd(argv[1]);
-        else puts("Usage: cd <directory>\n", ERROR_COLOR);
+        if (argc >= 2) {
+            cmd_cd(argv[1]);
+        } else {
+            puts("Usage: cd <directory>\n", ERROR_COLOR);
+        }
     }
     else if (!strcmp(argv[0], "mkdir")) {
-        if (argc >= 2) cmd_mkdir(argv[1]);
-        else puts("Usage: mkdir <directory>\n", ERROR_COLOR);
+        if (argc >= 2) {
+            cmd_mkdir(argv[1]);
+        } else {
+            puts("Usage: mkdir <directory>\n", ERROR_COLOR);
+        }
     }
     else if (!strcmp(argv[0], "rm")) {
-        if (argc >= 2) cmd_rm(argv[1]);
-        else puts("Usage: rm <file>\n", ERROR_COLOR);
+        if (argc >= 2) {
+            cmd_rm(argv[1]);
+        } else {
+            puts("Usage: rm <file>\n", ERROR_COLOR);
+        }
     }
     else if (!strcmp(argv[0], "cp")) {
-        if (argc >= 3) cmd_cp(argv[1], argv[2]);
-        else puts("Usage: cp <src> <dst>\n", ERROR_COLOR);
+        if (argc >= 3) {
+            cmd_cp(argv[1], argv[2]);
+        } else {
+            puts("Usage: cp <src> <dst>\n", ERROR_COLOR);
+        }
     }
     else if (!strcmp(argv[0], "mv")) {
-        if (argc >= 3) cmd_mv(argv[1], argv[2]);
-        else puts("Usage: mv <src> <dst>\n", ERROR_COLOR);
+        if (argc >= 3) {
+            cmd_mv(argv[1], argv[2]);
+        } else {
+            puts("Usage: mv <src> <dst>\n", ERROR_COLOR);
+        }
     }
     else if (!strcmp(argv[0], "find")) {
-        if (argc >= 2) cmd_find(argv[1]);
-        else puts("Usage: find <name>\n", ERROR_COLOR);
+        if (argc >= 2) {
+            cmd_find(argv[1]);
+        } else {
+            puts("Usage: find <name>\n", ERROR_COLOR);
+        }
     }
     else if (!strcmp(argv[0], "grep")) {
-        if (argc >= 3) cmd_grep(argv[1], argv[2]);
-        else puts("Usage: grep <pattern> <file>\n", ERROR_COLOR);
+        if (argc >= 3) {
+            cmd_grep(argv[1], argv[2]);
+        } else {
+            puts("Usage: grep <pattern> <file>\n", ERROR_COLOR);
+        }
     }
     else if (!strcmp(argv[0], "clear")) {
         cmd_clear();
@@ -280,14 +317,21 @@ void eval_command() {
             .argv = clock_argv
         };
         int32_t pid = syscall_exec(&req);
-        if (pid > 0) puts("Clock started.\n", OUTPUT_COLOR);
-        else puts("Failed to start clock.\n", ERROR_COLOR);
+        
+        if (pid > 0) {
+            puts("Clock started.\n", OUTPUT_COLOR);
+        } else {
+            puts("Failed to start clock.\n", ERROR_COLOR);
+        }
     }
     else if (!strcmp(argv[0], "kill")) {
         if (argc >= 2) {
             uint32_t pid = 0;
             char* s = argv[1];
-            while(*s) { pid = pid*10 + (*s - '0'); s++; }
+            while(*s) { 
+                pid = pid*10 + (*s - '0'); 
+                s++; 
+            }
             syscall_kill(pid);
         }
     }
@@ -379,20 +423,26 @@ void cmd_badapple() {
     // Play loop (about 300 frames)
     for (int f = 0; f < 300; f++) {
         // Clear buffer manual
-        for(int i=0; i<25*80; i++) frame[i] = ' ';
+        for (int i = 0; i < 25 * 80; i++) {
+            frame[i] = ' ';
+        }
         
         // Render Wave
         for (int x = 0; x < 80; x++) {
             int y1 = 12 + ( (x + offset) % 20 < 10 ? 4 : -4 );
             int y2 = 12 + ( (x + offset + 5) % 16 < 8 ? 2 : -2 );
             
-            if(y1 >= 0 && y1 < 25) frame[y1 * 80 + x] = '#';
-            if(y2 >= 0 && y2 < 25) frame[y2 * 80 + x] = '*';
+            if (y1 >= 0 && y1 < 25) {
+                frame[y1 * 80 + x] = '#';
+            }
+            if (y2 >= 0 && y2 < 25) {
+                frame[y2 * 80 + x] = '*';
+            }
         }
 
         syscall_clear(); 
         // Print per baris (frame buffer size 80 char)
-        for(int r=0; r<25; r++) {
+        for (int r = 0; r < 25; r++) {
             char line[81];
             memcpy(line, &frame[r*80], 80);
             line[80] = '\0';
@@ -400,7 +450,7 @@ void cmd_badapple() {
         }
 
         // Delay loop
-        for(volatile int d=0; d<200000; d++); 
+        for(volatile int d = 0; d < 200000; d++); 
         offset++;
     }
     cmd_clear();
@@ -466,7 +516,9 @@ void cmd_cat(char* filename) {
     int8_t ret = read_file(&req);
     
     if (ret == 1) {
-        puts("cat: '", ERROR_COLOR); puts(filename, ERROR_COLOR); puts("' is a directory\n", ERROR_COLOR);
+        puts("cat: '", ERROR_COLOR); 
+        puts(filename, ERROR_COLOR); 
+        puts("' is a directory\n", ERROR_COLOR);
     } else if (ret == 3) {
         puts("cat: file not found\n", ERROR_COLOR);
     } else if (ret != 0) {
@@ -511,7 +563,9 @@ void cmd_cd(char* dirname) {
         current_inode = new_inode;
         
         // Update UI Path string (Simplified: just append)
-        if (strcmp(current_path_str, "/") != 0) strcat(current_path_str, "/");
+        if (strcmp(current_path_str, "/") != 0) {
+            strcat(current_path_str, "/");
+        }
         strcat(current_path_str, dirname);
     } else {
         puts("cd: read error\n", ERROR_COLOR);
@@ -525,8 +579,12 @@ void cmd_mkdir(char* dirname) {
     req.name_len = strlen(dirname);
     req.buffer_size = 0; 
     int8_t ret = write_file(&req);
-    if (ret == 1) puts("mkdir: directory already exists\n", ERROR_COLOR);
-    else if (ret != 0) puts("mkdir: an error occurred\n", ERROR_COLOR);
+    
+    if (ret == 1) {
+        puts("mkdir: directory already exists\n", ERROR_COLOR);
+    } else if (ret != 0) {
+        puts("mkdir: an error occurred\n", ERROR_COLOR);
+    }
 }
 
 void cmd_rm(char* filename) {
@@ -535,9 +593,14 @@ void cmd_rm(char* filename) {
     req.name = filename;
     req.name_len = strlen(filename);
     int8_t ret = delete_file(&req);
-    if (ret == 1) puts("rm: file or directory not found\n", ERROR_COLOR);
-    else if (ret == 2) puts("rm: directory is not empty\n", ERROR_COLOR);
-    else if (ret != 0) puts("rm: an error occurred\n", ERROR_COLOR);
+    
+    if (ret == 1) {
+        puts("rm: file or directory not found\n", ERROR_COLOR);
+    } else if (ret == 2) {
+        puts("rm: directory is not empty\n", ERROR_COLOR);
+    } else if (ret != 0) {
+        puts("rm: an error occurred\n", ERROR_COLOR);
+    }
 }
 
 int copy_recursive(uint32_t src_inode, uint32_t dst_parent_inode, char* dst_name) {
@@ -602,7 +665,9 @@ uint32_t resolve_path(char* path) {
     char temp_path[256];
     strcpy(temp_path, path);
     uint32_t curr_inode = current_inode;
-    if (path[0] == '/') curr_inode = 1;
+    if (path[0] == '/') {
+        curr_inode = 1;
+    }
 
     char* segment = strtok(temp_path, "/");
     while (segment != NULL) {
@@ -622,12 +687,16 @@ void resolve_destination(char* src_path, char* dst_path, uint32_t* final_parent_
     int len = strlen(dst_path);
     int slash_idx = -1;
     for(int i = len - 1; i >= 0; i--) {
-        if (dst_path[i] == '/') { slash_idx = i; break; }
+        if (dst_path[i] == '/') { 
+            slash_idx = i; 
+            break; 
+        }
     }
 
     if (slash_idx != -1) {
-        if (slash_idx == 0) strcpy(parent_path, "/");
-        else {
+        if (slash_idx == 0) {
+            strcpy(parent_path, "/");
+        } else {
             memcpy(parent_path, dst_path, slash_idx);
             parent_path[slash_idx] = '\0';
         }
@@ -652,7 +721,10 @@ void resolve_destination(char* src_path, char* dst_path, uint32_t* final_parent_
                 int src_len = strlen(src_path);
                 int s_idx = -1;
                 for(int k = src_len - 1; k >= 0; k--) {
-                    if (src_path[k] == '/') { s_idx = k; break; }
+                    if (src_path[k] == '/') { 
+                        s_idx = k; 
+                        break; 
+                    }
                 }
                 strcpy(final_name, src_path + s_idx + 1);
             }
@@ -668,12 +740,16 @@ int cmd_cp(char* src, char* dst) {
 
     int slash_idx = -1;
     for(int i = strlen(src) - 1; i >= 0; i--) {
-        if (src[i] == '/') { slash_idx = i; break; }
+        if (src[i] == '/') { 
+            slash_idx = i; 
+            break; 
+        }
     }
 
     if (slash_idx != -1) {
-        if (slash_idx == 0) src_parent_inode = 1; 
-        else {
+        if (slash_idx == 0) {
+            src_parent_inode = 1;
+        } else {
             src_path_copy[slash_idx] = '\0';
             src_parent_inode = resolve_path(src_path_copy);
         }
@@ -739,8 +815,11 @@ int cmd_cp(char* src, char* dst) {
 }
 
 void cmd_mv(char* src, char* dst) {
-    if (cmd_cp(src, dst) == 0) cmd_rm(src);
-    else puts("mv: failed to move\n", ERROR_COLOR);
+    if (cmd_cp(src, dst) == 0) {
+        cmd_rm(src);
+    } else {
+        puts("mv: failed to move\n", ERROR_COLOR);
+    }
 }
 
 void find_recursive(uint32_t current_inode, char* current_path, char* target_name) {
@@ -813,8 +892,14 @@ void cmd_grep(char* pattern, char* filename) {
         bool match = false;
         while(*ptr) {
             char* p1 = ptr; char* p2 = pat;
-            while(*p1 && *p2 && (*p1 == *p2)) { p1++; p2++; }
-            if(!*p2) { match = true; break; }
+            while(*p1 && *p2 && (*p1 == *p2)) { 
+                p1++; 
+                p2++; 
+            }
+            if(!*p2) { 
+                match = true; 
+                break; 
+            }
             ptr++;
         }
         
@@ -839,25 +924,54 @@ void cmd_ps() {
     puts("-----|------------|----------------\n", 0x08);
 
     for (int i = 0; i < 16; i++) {
-        if (procs[i].pid == 0) continue;
+        if (procs[i].pid == 0) {
+            continue;
+        }
         
         // Print PID
         char pid_str[16];
-        int temp = procs[i].pid; int idx = 0;
-        if (temp == 0) pid_str[idx++] = '0';
-        while (temp > 0) { pid_str[idx++] = (temp % 10) + '0'; temp /= 10; }
-        for(int j=0; j<idx/2; j++) { char t=pid_str[j]; pid_str[j]=pid_str[idx-1-j]; pid_str[idx-1-j]=t; }
+        int temp = procs[i].pid;
+        int idx = 0;
+
+        if (temp == 0) {
+            pid_str[idx++] = '0';
+        }
+
+        while (temp > 0) {
+            pid_str[idx++] = (temp % 10) + '0';
+            temp /= 10;
+        }
+
+        for (int j = 0; j < idx / 2; j++) {
+            char t = pid_str[j];
+            pid_str[j] = pid_str[idx - 1 - j];
+            pid_str[idx - 1 - j] = t;
+        }
+        
         pid_str[idx] = '\0';
         puts(pid_str, OUTPUT_COLOR);
 
-        if (procs[i].pid < 10) puts("    | ", OUTPUT_COLOR); else puts("   | ", OUTPUT_COLOR);
-
-        switch(procs[i].state) {
-            case 0: puts("READY      | ", OUTPUT_COLOR); break;
-            case 1: puts("RUNNING    | ", 0x0A); break;
-            case 2: puts("BLOCKED    | ", ERROR_COLOR); break;
-            default: puts("UNKNOWN    | ", ERROR_COLOR); break;
+        if (procs[i].pid < 10) {
+            puts("    | ", OUTPUT_COLOR);
+        } else {
+            puts("   | ", OUTPUT_COLOR);
         }
+
+        switch (procs[i].state) {
+            case 0:
+                puts("READY      | ", OUTPUT_COLOR);
+                break;
+            case 1:
+                puts("RUNNING    | ", 0x0A);
+                break;
+            case 2:
+                puts("BLOCKED    | ", ERROR_COLOR);
+                break;
+            default:
+                puts("UNKNOWN    | ", ERROR_COLOR);
+                break;
+        }
+        
         puts(procs[i].name, OUTPUT_COLOR);
         puts("\n", OUTPUT_COLOR);
     }
