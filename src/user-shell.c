@@ -16,6 +16,32 @@
 #define MAX_PATH_DIRS 8
 #define PATH_CONFIG_FILE "path.cfg"
 
+#define NOTE_C4  262  // Ref C3
+#define NOTE_CS4 278  // Ref C3sus
+#define NOTE_D4  294  // Ref D3
+#define NOTE_DS4 312  // Ref D3sus
+#define NOTE_E4  330  // Ref E3
+#define NOTE_F4  350  // Ref F3
+#define NOTE_FS4 370  // Ref F3sus
+#define NOTE_G4  392  // Ref G3
+#define NOTE_GS4 416  // Ref G3sus
+#define NOTE_A4  440  // Ref A3
+#define NOTE_AS4 466  // Ref A3sus
+#define NOTE_B4  494  // Ref B3
+#define NOTE_C5  524  // Ref C4
+#define NOTE_CS5 554  // Ref C4sus
+#define NOTE_D5  588  // Ref D4
+#define NOTE_DS5 622  // Ref D4sus
+#define NOTE_E5  660  // Ref E4
+#define NOTE_F5  698  // Ref F4
+#define NOTE_FS5 740  // Ref F4sus
+#define NOTE_G5  784  // Ref G4
+#define NOTE_GS5 830  // Ref G4sus
+#define NOTE_A5  880  // Ref A4
+#define NOTE_AS5 932  // Ref A4sus
+#define NOTE_B5  988  // Ref B4
+#define NOTE_C6  1046 // Ref C5
+
 uint8_t fs_buffer[BLOCK_SIZE * 16];
 uint8_t dir_list_buf[BLOCK_SIZE * 4];
 
@@ -88,6 +114,10 @@ void syscall_ps(struct ProcessInfo* buffer, uint32_t max_count) {
 
 void syscall_clear() {
     syscall(9, 0, 0, 0);
+}
+
+void syscall_tone(uint32_t freq, uint32_t duration) {
+    syscall(19, freq, duration, 0);
 }
 
 void init_path() {
@@ -307,6 +337,7 @@ void cmd_shutdown();
 void cmd_help();
 void cmd_badapple();
 void cmd_sh(char* filename);
+void cmd_music();
 void print_logo();
 
 int copy_recursive(uint32_t src_inode, uint32_t dst_parent_inode, char* dst_name);
@@ -588,6 +619,9 @@ void eval_command() {
     else if (!strcmp(argv[0], "export")) {
         cmd_export();
     }
+    else if (!strcmp(argv[0], "music")) {
+        cmd_music();
+    }
     else if (!strcmp(argv[0], "shutdown")) {
         cmd_shutdown();
     }
@@ -640,8 +674,6 @@ int main(void) {
     return 0;
 }
 
-// --- Implementasi Perintah ---
-
 // TASK C: HELP COMMAND
 void cmd_help() {
     puts("\n--- Available Commands ---\n", HEADER_COLOR);
@@ -666,8 +698,8 @@ void cmd_help() {
     puts("  shutdown        - Turn off system\n", OUTPUT_COLOR);
     
     puts("\nSpecial:\n", DIR_COLOR);
-    puts("  badapple        - Play animation\n", OUTPUT_COLOR);
-    puts("  help            - Show this message\n", OUTPUT_COLOR);
+    puts("  badapple, donut - Play animation\n", OUTPUT_COLOR);
+    puts("  music           - Play Imperial March\n", OUTPUT_COLOR);
     puts("\n", OUTPUT_COLOR);
 }
 
@@ -1354,6 +1386,84 @@ void cmd_export() {
     } else {
         puts("Unknown export command.\n", ERROR_COLOR);
     }
+}
+
+void cmd_music() {
+    puts("Playing Imperial March...\n", 0x0E);
+
+    // Format: {Frekuensi, Durasi}
+    // Durasi di-scale dikit (x0.625) biar pas sama tempo OS
+    uint32_t song[][2] = {
+        // --- Intro ---
+        {NOTE_A4, 500}, {0, 5},
+        {NOTE_A4, 500}, {0, 5},
+        {NOTE_A4, 500}, {0, 10},
+        
+        {NOTE_F4, 190}, 
+        {NOTE_C5, 170}, 
+        {NOTE_A4, 500}, 
+        
+        {NOTE_F4, 190},
+        {NOTE_C5, 170},
+        {NOTE_A4, 800}, {0, 10},
+
+        // --- High Part ---
+        {NOTE_E5, 440},
+        {NOTE_E5, 440},
+        {NOTE_E5, 440}, {0, 10},
+        
+        {NOTE_F5, 220}, 
+        {NOTE_D5, 190}, 
+        {NOTE_A4, 440}, 
+        
+        {NOTE_F4, 190}, 
+        {NOTE_C5, 190}, 
+        {NOTE_A4, 800}, {0, 10},
+
+        // --- Bridge ---
+        {NOTE_A5, 190}, {0, 5}, 
+        {NOTE_D5, 500}, {0, 5}, 
+        {NOTE_A5, 190},         
+        
+        {NOTE_AS5, 500}, {0, 5}, 
+        {NOTE_A5, 500}, {0, 5},  
+        
+        {NOTE_F5, 190},          
+        {NOTE_C6, 170},          
+        
+        {NOTE_A5, 500},          
+        {NOTE_F5, 190},          
+        {NOTE_C6, 170},          
+        {NOTE_A5, 800}, {0, 10}, 
+
+        {0, 0}
+    };
+
+    for (int repeat = 0; repeat < 2; repeat++) {
+        
+        if (repeat > 0) {
+            for (volatile int d = 0; d < 5000000; d++);
+        }
+
+        int i = 0;
+        while (song[i][1] != 0) { // Loop sampai durasi 0 (akhir array)
+            uint32_t freq = song[i][0];
+            uint32_t dur = song[i][1];
+
+            if (freq == 0) {
+                // Istirahat (Delay tanpa suara)
+                syscall_tone(0, dur);
+            } else {
+                syscall_tone(freq, dur);
+            }
+            
+            for (volatile int d = 0; d < 80000; d++); 
+            
+            i++;
+        }
+    }
+
+    puts("Music finished.\n", 0x07);
 }
 
 void cmd_shutdown() {

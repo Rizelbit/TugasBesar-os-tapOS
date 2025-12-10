@@ -281,6 +281,13 @@ void syscall_handler(struct InterruptFrame frame) {
         case 18: // Syscall Shutdown
             power_off();
             break;
+
+        case 19: // Syscall Tone (BARU)
+            speaker_tone(
+                (uint32_t) frame.cpu.general.ebx,
+                (uint32_t) frame.cpu.general.ecx
+            );
+            break;
         
         default:
             break;
