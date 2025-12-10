@@ -16,6 +16,8 @@
 #define MAX_PATH_DIRS 8
 #define PATH_CONFIG_FILE "path.cfg"
 
+uint8_t fs_buffer[BLOCK_SIZE * 16];
+
 struct ProcessCreateRequest {
     const char* executable_path;
     uint32_t argc;
@@ -303,6 +305,7 @@ void cmd_ps();
 void cmd_shutdown();
 void cmd_help();
 void cmd_badapple();
+void cmd_sh(char* filename);
 void print_logo();
 
 int copy_recursive(uint32_t src_inode, uint32_t dst_parent_inode, char* dst_name);
@@ -460,6 +463,13 @@ void eval_command() {
     else if (!strcmp(argv[0], "badapple")) {
         cmd_badapple();
     }
+    else if (!strcmp(argv[0], "sh")) {
+        if (argc >= 2) {
+            cmd_sh(argv[1]);
+        } else {
+            puts("Usage: sh <file>\n", ERROR_COLOR);
+        }
+    }
     else if (!strcmp(argv[0], "export")) {
         cmd_export();
     }
@@ -536,6 +546,7 @@ void cmd_help() {
     puts("  kill <pid>      - Kill process\n", OUTPUT_COLOR);
     puts("  exec <prog>     - Execute program\n", OUTPUT_COLOR);
     puts("  export          - Manage PATH (add/rm/list)\n", OUTPUT_COLOR);
+    puts("  sh <file>       - Run shell script\n", OUTPUT_COLOR);
     puts("  clear           - Clear screen\n", OUTPUT_COLOR);
     puts("  shutdown        - Turn off system\n", OUTPUT_COLOR);
     
@@ -585,6 +596,49 @@ void cmd_badapple() {
     }
     cmd_clear();
     puts("Animation Finished.\n", HEADER_COLOR);
+}
+void cmd_sh(char* filename) {
+    memset(fs_buffer, 0, BLOCK_SIZE * 16);
+    struct EXT2DriverRequest req = {
+        .buf = fs_buffer,
+        .name = filename,
+        .name_len = strlen(filename),
+        .parent_inode = current_inode,
+        .buffer_size = BLOCK_SIZE * 16
+    };
+    
+    if (read_file(&req) != 0) {
+        puts("sh: script file not found\n", ERROR_COLOR);
+        return;
+    }
+
+    char* script_content = (char*)fs_buffer;
+    int len = strlen(script_content);
+    int line_start = 0;
+
+    for (int i = 0; i <= len; i++) {
+        if (script_content[i] == '\n' || script_content[i] == '\0') {
+            int line_len = i - line_start;
+            
+            if (line_len > 0) {
+                memset(cmd_buffer, 0, CMD_BUFFER_SIZE);
+                if (line_len >= CMD_BUFFER_SIZE) {
+                    line_len = CMD_BUFFER_SIZE - 1;
+                }
+                
+                memcpy(cmd_buffer, &script_content[line_start], line_len);
+                cmd_buffer[line_len] = '\0';
+
+                puts("+ ", 0x08); 
+                puts(cmd_buffer, 0x08);
+                puts("\n", 0x08);
+
+                parse_command();
+                eval_command();
+            }
+            line_start = i + 1;
+        }
+    }
 }
 
 void cmd_ls() {
@@ -1192,3 +1246,4 @@ void cmd_shutdown() {
     puts("System Shutdown...\n", 0x0C);
     syscall(18, 0, 0, 0);
 }
+

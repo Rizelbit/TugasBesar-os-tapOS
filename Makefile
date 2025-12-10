@@ -218,3 +218,6 @@ insert-files: inserter user-shell clock hello
 	
 	@echo Inserting wallpaper.txt file into root directory...
 	@$(OUTPUT_FOLDER)/inserter src/wallpaper.txt 1 $(OUTPUT_FOLDER)/$(DISK_NAME).bin
+	
+	@echo Inserting Shell Script...
+	@$(OUTPUT_FOLDER)/inserter src/script.sh 1 $(OUTPUT_FOLDER)/$(DISK_NAME).bin
