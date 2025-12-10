@@ -80,27 +80,29 @@ Berikut adalah daftar fitur yang telah diimplementasikan dalam tapOS:
 ### User Shell
 Shell interaktif dengan fitur *autopath* dan *error handling*.
 
-| Command | Deskripsi |
-| :--- | :--- |
-| `ls` | Menampilkan isi direktori saat ini (mendukung warna tipe file). |
-| `cd <dir>` | Berpindah direktori (mendukung path absolut dan relatif). |
-| `mkdir <dir>` | Membuat direktori baru. |
-| `cat <file>` | Menampilkan isi file teks. |
-| `cp <src> <dst>` | Menyalin file atau folder (rekursif). |
-| `mv <src> <dst>` | Memindahkan atau mengubah nama file/folder. |
-| `rm <file>` | Menghapus file atau folder. |
-| `find <name>` | Mencari file secara rekursif dari direktori saat ini. |
-| `grep <pat> <file>` | Mencari pola teks tertentu di dalam file. |
-| `ps` | Menampilkan daftar proses yang berjalan (PID, State, Name). |
-| `kill <pid>` | Menghentikan paksa proses berdasarkan PID. |
-| `exec <prog>` | Menjalankan program eksternal. |
-| `clear` | Membersihkan layar terminal. |
-| `clock` | Menampilkan jam sistem (program eksternal). |
-| `shutdown` | Mematikan sistem operasi (QEMU). |
-
-#### 🍎 Special Feature
-* **Bad Apple**: Memainkan animasi ASCII "Bad Apple" langsung di terminal tapOS.
-    > Command: `badapple`
+| Command | Usage | Deskripsi |
+| :--- | :--- | :--- |
+| **Filesystem** | | |
+| `ls` | `ls` | List contents |
+| `cd` | `cd <dir>` | Change directory |
+| `mkdir` | `mkdir <dir>` | Create directory |
+| `cat` | `cat <file>` | Show file content |
+| `rm` | `rm <name>` | Remove file/dir |
+| `cp` | `cp <src> <dst>` | Copy file/dir |
+| `mv` | `mv <src> <dst>` | Move/Rename |
+| `find` | `find <name>` | Search recursively |
+| `grep` | `grep <pat> <f>` | Search text in file |
+| **System** | | |
+| `ps` | `ps` | List processes |
+| `kill` | `kill <pid>` | Kill process |
+| `exec` | `exec <prog>` | Execute program |
+| `export` | `export` | Manage PATH (add/rm/list) |
+| `sh` | `sh <file>` | Run shell script |
+| `clear` | `clear` | Clear screen |
+| `shutdown` | `shutdown` | Turn off system |
+| **Special** | | |
+| `badapple` | `badapple` | Play animation |
+| `help` | `help` | Show this message |
 
 ## 🚀 Cara Build & Run
 
