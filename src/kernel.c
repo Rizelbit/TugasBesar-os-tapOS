@@ -20,59 +20,41 @@ extern struct PageDirectory _paging_kernel_page_directory;
 static uint8_t k_row = 0;
 static uint8_t k_col = 0;
 
-#define TEMP_BUF 0x00000000
-
 /**
  * @brief Menggulung (scroll) layar ke atas sebanyak 1 baris.
- * Menyalin baris 1-24 ke 0-23, dan membersihkan baris 24.
  */
 static void scroll_screen(void) {
     uint8_t *framebuffer = (uint8_t*) FRAMEBUFFER_MEMORY_OFFSET;
-    uint16_t line_size_bytes = FRAMEBUFFER_WIDTH * 2; // 80 char * 2 bytes/char
+    uint16_t line_size_bytes = FRAMEBUFFER_WIDTH * 2;
 
-    // 1. Geser semua baris ke atas
-    //    (memcpy(dest, src, size))
-    memcpy(
-        framebuffer,
-        framebuffer + line_size_bytes,
-        (FRAMEBUFFER_HEIGHT - 1) * line_size_bytes
-    );
+    // Geser baris 1-24 ke 0-23
+    memcpy(framebuffer, framebuffer + line_size_bytes, (FRAMEBUFFER_HEIGHT - 1) * line_size_bytes);
 
-    // 2. Bersihkan baris terakhir (baris 24)
+    // Bersihkan baris terakhir
     uint8_t *last_line = framebuffer + (FRAMEBUFFER_HEIGHT - 1) * line_size_bytes;
     for (uint16_t i = 0; i < FRAMEBUFFER_WIDTH; i++) {
         last_line[i * 2] = ' ';
         last_line[i * 2 + 1] = 0x07;
     }
 
-    uint8_t *second_last_line = framebuffer + (FRAMEBUFFER_HEIGHT - 2) * line_size_bytes;
-    for (uint16_t i = 71; i < 80; i++) {
-        second_last_line[i * 2] = ' '; 
-        second_last_line[i * 2 + 1] = 0x07;
-    }
-
-    // 3. Set kursor kembali ke baris terakhir
+    // Reset kursor baris terakhir
     k_row = FRAMEBUFFER_HEIGHT - 1;
     k_col = 0;
+    framebuffer_set_cursor(k_row, k_col);
 }
 
-/**
- * @brief Fungsi putchar internal kernel (Syscall 5)
- * Menulis 1 karakter dan memajukan kursor.
- */
 void kernel_putchar(char c, uint8_t color) {
     if (c == '\n') {
         k_row++;
         k_col = 0;
     } else if (c == '\b') {
         if (k_col > 0) k_col--;
-        framebuffer_write(k_row, k_col, ' ', 0xF, 0); // Hapus karakter
+        framebuffer_write(k_row, k_col, ' ', 0xF, 0);
     } else {
         framebuffer_write(k_row, k_col, c, color & 0x0F, color >> 4);
         k_col++;
     }
 
-    // Jika kursor melebihi lebar layar, pindah ke baris baru
     if (k_col >= FRAMEBUFFER_WIDTH) {
         k_col = 0;
         k_row++;
@@ -82,7 +64,6 @@ void kernel_putchar(char c, uint8_t color) {
         scroll_screen();
     }
 
-    // Update kursor fisik
     framebuffer_set_cursor(k_row, k_col);
 }
 
@@ -92,38 +73,51 @@ void kernel_puts(const char* str, uint32_t count, uint8_t color) {
     }
 }
 
-void load_ascii_wallpaper() {
-    // 1. Alokasikan page 0 agar bisa kita tulis
-    paging_allocate_user_page_frame(&_paging_kernel_page_directory, (void*)TEMP_BUF);
-    paging_set_page_flags(&_paging_kernel_page_directory, (void*)TEMP_BUF, false, true);
-
-    // 2. Baca file wallpaper.txt
-    struct EXT2DriverRequest request = {
-        .buf         = (void*) TEMP_BUF,
-        .name        = "wallpaper.txt",
-        .name_len    = 13,
-        .parent_inode = 1,
-        .buffer_size = 0x100000,
-    };
+void show_splash_screen() {
+    framebuffer_clear();
     
-    if (read(request) == 0) {
-        // 3. Print ke layar dengan warna spesial (misal Cyan 0xB)
-        // Kita anggap file teks biasa (ASCII)
-        char* art = (char*) TEMP_BUF;
-        kernel_puts(art, strlen(art), 0xB); 
-        kernel_puts("\n\n", 2, 0xF);
-    } else {
-        kernel_puts("Wallpaper not found.\n", 21, 0xC);
+    for(int i=0; i<FRAMEBUFFER_WIDTH*FRAMEBUFFER_HEIGHT; i++) {
+        framebuffer_write(i/FRAMEBUFFER_WIDTH, i%FRAMEBUFFER_WIDTH, ' ', 0xF, 0x1);
     }
-}
 
-// --- FUNGSI DEBUG PRINT ---
-void print_debug(const char* str, uint8_t col) {
-    int i = 0;
-    while (str[i] != '\0') {
-        framebuffer_write(0, col + i, str[i], 0xF, 0x1); 
-        i++;
+    // Logo ASCII
+    const char* logo[] = {
+        "  _________    ____  ____  _____ ",
+        " |__   __| |  |  _ \\/ __ \\/ ____|",
+        "    | |/ _` |  | |_) | | | | (___  ",
+        "    | | (_| |  |  __/| |_| |\\___ \\ ",
+        "    |_|\\__,_|  |_|    \\____/|____/ ",
+        "                                   "
+    };
+
+    int start_row = 8;
+    for (int i=0; i<6; i++) {
+        int col = (FRAMEBUFFER_WIDTH - strlen(logo[i])) / 2;
+        int r = start_row + i;
+        // FIX 1: Mengubah 'int j' menjadi 'uint32_t j'
+        for(uint32_t j=0; j<strlen(logo[i]); j++) { 
+            framebuffer_write(r, col + j, logo[i][j], 0xE, 0x1); // Kuning on Biru
+        }
     }
+
+    const char* msg = "Initializing System... Please Wait.";
+    int msg_col = (FRAMEBUFFER_WIDTH-strlen(msg))/2;
+    for(uint32_t j=0; j<strlen(msg); j++) {
+        framebuffer_write(16, msg_col + j, msg[j], 0xF, 0x1);
+    }
+
+    framebuffer_write(18, 29, '[', 0xF, 0x1);
+    framebuffer_write(18, 50, ']', 0xF, 0x1);
+    
+    for(int i=0; i<20; i++) {
+        framebuffer_write(18, 30+i, '=', 0xA, 0x1); // Hijau
+        for(volatile int d=0; d<3000000; d++); // Delay loop
+    }
+    
+    // Clear screen sebelum masuk shell agar bersih
+    framebuffer_clear();
+    k_row = 0; k_col = 0; // Reset kursor kernel
+    framebuffer_set_cursor(0,0);
 }
 
 void kernel_setup(void) {
@@ -138,10 +132,9 @@ void kernel_setup(void) {
     gdt_install_tss();
     set_tss_register();
 
-    // 1. Tampilkan Wallpaper dulu
-    load_ascii_wallpaper();
+    show_splash_screen();
 
-    // 2. Buat request untuk shell (Process Creation)
+    // --- SETUP PROCESS SHELL ---
     char *argv[] = {"shell"};
     struct ProcessCreateRequest request = {
         .executable_path = "shell",
@@ -149,14 +142,12 @@ void kernel_setup(void) {
         .argv            = argv
     };
 
-    // 3. Set TSS Kernel Stack
     set_tss_kernel_current_stack();
-
-    // 4. Buat User Process (PID 1)
     int32_t pid = process_create_user_process(request);
     
     if (pid < 0) {
-        framebuffer_write(0, 0, 'E', 0xF, 0x4); // Error
+        // Jika shell gagal, print error (menggunakan fungsi kernel_puts yang sudah ada scrolling)
+        kernel_puts("PANIC: Failed to create shell process\n", 34, 0xC);
         while(true);
     }
 

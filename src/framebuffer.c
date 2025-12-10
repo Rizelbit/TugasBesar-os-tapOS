@@ -23,7 +23,6 @@ void framebuffer_write(uint8_t row, uint8_t col, char c, uint8_t fg, uint8_t bg)
     // Tulis karakter
     framebuffer[byte_offset] = (uint8_t)c;
     
-    // Tulis warna: bg di 4 bit atas, fg di 4 bit bawah
     framebuffer[byte_offset + 1] = (bg << 4) | (fg & 0x0F);
 }
 
@@ -37,4 +36,12 @@ void framebuffer_clear(void) {
     }
 
     framebuffer_set_cursor(0, 0);
+}
+
+void framebuffer_puts_at(uint8_t row, uint8_t col, const char* str, uint8_t fg, uint8_t bg) {
+    int i = 0;
+    while (str[i] != '\0') {
+        framebuffer_write(row, col + i, str[i], fg, bg);
+        i++;
+    }
 }

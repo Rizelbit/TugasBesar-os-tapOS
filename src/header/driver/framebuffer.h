@@ -47,4 +47,15 @@ void framebuffer_set_cursor(uint8_t r, uint8_t c);
  */
 void framebuffer_clear(void);
 
+
+/**
+ * Print string to framebuffer at specific location
+ * * @param row Vertical location (index start 0)
+ * @param col Horizontal location (index start 0)
+ * @param str String to write
+ * @param fg Foreground color
+ * @param bg Background color
+ */
+
+void framebuffer_puts_at(uint8_t row, uint8_t col, const char* str, uint8_t fg, uint8_t bg);
 #endif

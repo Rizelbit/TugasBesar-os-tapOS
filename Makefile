@@ -45,6 +45,13 @@ run: build
 		-drive file=$(OUTPUT_FOLDER)/$(DISK_NAME).bin,format=raw,if=ide,index=0,media=disk \
 		-cdrom $(OUTPUT_FOLDER)/$(ISO_NAME).iso
 
+# Menjalankan QEMU tanpa debug (no gdb, no logging)
+run-nodbg: build
+	qemu-system-i386 \
+		-no-reboot \
+		-drive file=$(OUTPUT_FOLDER)/$(DISK_NAME).bin,format=raw,if=ide,index=0,media=disk \
+		-cdrom $(OUTPUT_FOLDER)/$(ISO_NAME).iso
+
 # Membangun semua (termasuk memasukkan shell ke disk)
 build: iso insert-files
 
