@@ -7,6 +7,7 @@
 #include "header/driver/cmos.h"
 #include "header/process/process.h"
 #include "header/stdlib/string.h"
+#include "header/driver/speaker.h"
 
 extern int8_t read_directory(struct EXT2DriverRequest *request);
 extern int8_t read(struct EXT2DriverRequest request);
@@ -271,8 +272,13 @@ void syscall_handler(struct InterruptFrame frame) {
                 }
             }
             break;
-
+        
+        case 17: // Syscall BEEP (Speaker)
+            speaker_beep();
+            break;
+            
         default:
             break;
+            
     }
 }

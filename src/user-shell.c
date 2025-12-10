@@ -72,6 +72,9 @@ void syscall_wait(uint32_t pid) {
     syscall(16, pid, 0, 0);
 }
 
+void syscall_beep() {
+    syscall(17, 0, 0, 0);
+}
 void syscall_ps(struct ProcessInfo* buffer, uint32_t max_count) {
     syscall(12, (uint32_t)buffer, max_count, 0);
 }
@@ -212,6 +215,7 @@ void read_command() {
         if (c == '\n') {
             cmd_buffer[i] = '\0';
             syscall(5, (uint32_t)'\n', OUTPUT_COLOR, 0);
+            syscall_beep();
             return;
         } else if (c == '\b') {
             if (i > 0) {

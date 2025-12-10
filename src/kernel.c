@@ -12,6 +12,7 @@
 #include "header/memory/paging.h"
 #include "header/process/process.h"
 #include "header/scheduler/scheduler.h"
+#include "header/driver/speaker.h"
 
 extern void load_gdt(struct GDTR* gdtr);
 extern struct EXT2Superblock superblock;
@@ -132,7 +133,7 @@ void kernel_setup(void) {
     set_tss_register();
 
     show_splash_screen();
-
+    speaker_beep();
     // --- SETUP PROCESS SHELL ---
     char *argv[] = {"shell"};
     struct ProcessCreateRequest request = {
