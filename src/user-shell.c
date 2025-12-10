@@ -195,8 +195,9 @@ void cmd_find(char* filename);
 void cmd_grep(char* pattern, char* filename);
 void cmd_clear();
 void cmd_ps();
-void cmd_help();     // NEW
-void cmd_badapple(); // NEW
+void cmd_shutdown();
+void cmd_help();
+void cmd_badapple();
 
 int copy_recursive(uint32_t src_inode, uint32_t dst_parent_inode, char* dst_name);
 void find_recursive(uint32_t current_inode, char* current_path, char* target_name);
@@ -353,6 +354,9 @@ void eval_command() {
     else if (!strcmp(argv[0], "badapple")) {
         cmd_badapple();
     }
+    else if (!strcmp(argv[0], "shutdown")) {
+        cmd_shutdown();
+    }
     else {
         puts("Unknown command: ", ERROR_COLOR);
         puts(argv[0], ERROR_COLOR);
@@ -366,13 +370,20 @@ int main(void) {
     // UI Banner Start
     cmd_clear();
     puts("\n", OUTPUT_COLOR);
-    puts("  _______             ___  ____  \n", DIR_COLOR);
-    puts(" |__   __|           / _ \\/ ___| \n", DIR_COLOR);
-    puts("    | | __ _ _ __   | | | \\___ \\ \n", DIR_COLOR);
-    puts("    | |/ _` | '_ \\  | | | |___) |\n", DIR_COLOR);
-    puts("    |_|\\__,_| .__/   \\___/|____/ \n", DIR_COLOR);
-    puts("            | |                  \n", DIR_COLOR);
-    puts("            |_|   v1.0 Final     \n", DIR_COLOR);
+    puts("   __                           ______    ______   __ \n", DIR_COLOR);
+    puts("  |  \\                         /      \\  /      \\ |  \\\n", DIR_COLOR);
+    puts(" _| $$_     ______    ______  |  $$$$$$\\|  $$$$$$\\| $$\n", DIR_COLOR);
+    puts("|   $$ \\   |      \\  /      \\ | $$  | $$| $$___\\$$| $$\n", DIR_COLOR);
+    puts(" \\$$$$$$    \\$$$$$$\\|  $$$$$$\\| $$  | $$ \\$$    \\ | $$\n", DIR_COLOR);
+    puts("  | $$ __  /      $$| $$  | $$| $$  | $$ _\\$$$$$$\\ \\$$\n", DIR_COLOR);
+    puts("  | $$|  \\|  $$$$$$$| $$__/ $$| $$__/ $$|  \\__| $$ __ \n", DIR_COLOR);
+    puts("   \\$$  $$ \\$$    $$| $$    $$ \\$$    $$ \\$$    $$|  \\\n", DIR_COLOR);
+    puts("    \\$$$$   \\$$$$$$$| $$$$$$$   \\$$$$$$   \\$$$$$$  \\$$\n", DIR_COLOR);
+    puts("                    | $$                              \n", DIR_COLOR);
+    puts("                    | $$                              \n", DIR_COLOR);
+    puts("                     \\$$                              \n", DIR_COLOR);
+    puts("\n", OUTPUT_COLOR);
+    puts("\n", OUTPUT_COLOR);
     puts("\n", OUTPUT_COLOR);
     puts("Welcome back! Type 'help' to see commands.\n", HEADER_COLOR);
     puts("-----------------------------------------\n", 0x08);
@@ -979,4 +990,9 @@ void cmd_ps() {
         puts(procs[i].name, OUTPUT_COLOR);
         puts("\n", OUTPUT_COLOR);
     }
+}
+
+void cmd_shutdown() {
+    puts("System Shutdown...\n", 0x0C);
+    syscall(18, 0, 0, 0);
 }

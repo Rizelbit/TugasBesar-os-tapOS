@@ -13,6 +13,7 @@
 #include "header/process/process.h"
 #include "header/scheduler/scheduler.h"
 #include "header/driver/speaker.h"
+#include "header/cpu/portio.h"
 
 extern void load_gdt(struct GDTR* gdtr);
 extern struct EXT2Superblock superblock;
@@ -83,12 +84,12 @@ void show_splash_screen() {
 
     // Logo ASCII
     const char* logo[] = {
-        "  _________    ____  ____  _____ ",
-        " |__   __| |  |  _ \\/ __ \\/ ____|",
-        "    | |/ _` |  | |_) | | | | (___  ",
-        "    | | (_| |  |  __/| |_| |\\___ \\ ",
-        "    |_|\\__,_|  |_|    \\____/|____/ ",
-        "                                   "
+        "\xDB\xDB\xDB\xDB\xDB\xDB\xDB\xDB\xD7 \xDB\xDB\xDB\xDB\xDB\xD7 \xDB\xDB\xDB\xDB\xDB\xDB\xD7  \xDB\xDB\xDB\xDB\xDB\xDB\xD7 \xDB\xDB\xDB\xDB\xDB\xDB\xDB\xD7",
+        "\xD9\xDC\xDC\xDB\xDB\xD4\xDC\xDC\xBC\xDB\xDB\xD4\xDC\xDC\xDB\xDB\xD7\xDB\xDB\xD4\xDC\xDC\xDB\xDB\xD7\xDB\xDB\xD4\xDC\xDC\xDC\xDB\xDB\xD7\xDB\xDB\xD4\xDC\xDC\xDC\xDC\xBC",
+        "   \xDB\xDB\xBA   \xDB\xDB\xDB\xDB\xDB\xDB\xDB\xBA\xDB\xDB\xDB\xDB\xDB\xDB\xD4\xBC\xDB\xDB\xBA   \xDB\xDB\xBA\xDB\xDB\xDB\xDB\xDB\xDB\xDB\xD7",
+        "   \xDB\xDB\xBA   \xDB\xDB\xD4\xDC\xDC\xDB\xDB\xBA\xDB\xDB\xD4\xDC\xDC\xDC\xBC \xDB\xDB\xBA   \xDB\xDB\xBA\xD9\xDC\xDC\xDC\xDC\xDB\xDB\xBA",
+        "   \xDB\xDB\xBA   \xDB\xDB\xBA  \xDB\xDB\xBA\xDB\xDB\xBA     \xD9\xDB\xDB\xDB\xDB\xDB\xDB\xD4\xBC\xDB\xDB\xDB\xDB\xDB\xDB\xDB\xBA",
+        "   \xD9\xDC\xBC   \xD9\xDC\xBC  \xD9\xDC\xBC\xD9\xDC\xBC      \xD9\xDC\xDC\xDC\xDC\xDC\xBC \xD9\xDC\xDC\xDC\xDC\xDC\xDC\xBC"
     };
 
     int start_row = 8;
@@ -111,13 +112,56 @@ void show_splash_screen() {
     
     for(int i=0; i<20; i++) {
         framebuffer_write(18, 30+i, '=', 0xA, 0x1); // Hijau
-        for(volatile int d=0; d<3000000; d++); // Delay loop
+        for(volatile int d=0; d<20000000; d++); // Delay loop
     }
     
     // Clear screen sebelum masuk shell agar bersih
     framebuffer_clear();
     k_row = 0; k_col = 0; // Reset kursor kernel
     framebuffer_set_cursor(0,0);
+}
+
+/**
+ * Fungsi Shutdown dengan Animasi
+ */
+void power_off(void) {
+    framebuffer_clear();
+    
+    // 1. Tampilkan Pesan
+    const char* msg = "Shutting Down System...";
+    int msg_col = (FRAMEBUFFER_WIDTH - strlen(msg)) / 2;
+    int row = 10;
+    
+    for(uint32_t j=0; j<strlen(msg); j++) {
+        framebuffer_write(row, msg_col + j, msg[j], 0xC, 0x0); // Merah on Hitam
+    }
+
+    // 2. Gambar Frame Progress Bar
+    framebuffer_write(row + 2, 29, '[', 0xF, 0x0);
+    framebuffer_write(row + 2, 50, ']', 0xF, 0x0);
+    
+    // 3. Animasi Loading (Reverse atau lambat)
+    for(int i=0; i<20; i++) {
+        framebuffer_write(row + 2, 30+i, '=', 0x4, 0x0); // Merah
+        // Delay loop
+        for(volatile int d=0; d<5000000; d++); 
+    }
+
+    // 4. Animasi Selesai - Layar Hitam
+    for(volatile int d=0; d<10000000; d++); 
+    framebuffer_clear();
+
+    // 5. Kirim Sinyal Shutdown ke QEMU/Bochs
+    // Metode 1: QEMU modern (> v2.0)
+    out16(0x604, 0x2000); 
+    
+    // Metode 2: Bochs / QEMU lama
+    out16(0xB004, 0x2000);
+
+    // Jika gagal (hardware asli), hang forever
+    while(1) {
+        __asm__ volatile("hlt");
+    }
 }
 
 void kernel_setup(void) {
