@@ -13,8 +13,8 @@
 #define OUTPUT_COLOR 0x07 // Abu-abu terang (Standard)
 #define DIR_COLOR 0x0B // Cyan
 #define HEADER_COLOR 0x0E // Kuning
-
 #define MAX_PATH_DIRS 8
+#define PATH_CONFIG_FILE "path.cfg"
 
 struct ProcessCreateRequest {
     const char* executable_path;
@@ -32,13 +32,17 @@ char cmd_buffer[CMD_BUFFER_SIZE];
 char* argv[MAX_ARGS];
 int argc;
 uint32_t current_inode = 1; 
-char current_path_str[256] = "/"; // String path untuk UI
+char current_path_str[256] = "/";
 char path_dirs[MAX_PATH_DIRS][64]; 
 int path_count = 0;
 
 void puts(const char* str, uint8_t color);
 int32_t syscall_exec(struct ProcessCreateRequest* req);
 void exec_program(char* prog_name, int p_argc, char* p_argv[]);
+
+void load_persistent_path();
+void save_persistent_path();
+void cmd_export();
 
 /**
  * @brief Wrapper C untuk memanggil interrupt syscall 0x30
@@ -84,8 +88,7 @@ void syscall_clear() {
 }
 
 void init_path() {
-    strcpy(path_dirs[0], "/");
-    path_count = 1;
+    load_persistent_path();
 }
 
 // Update fungsi exec untuk mencari di PATH
@@ -183,6 +186,108 @@ uint32_t find_inode(struct EXT2DriverRequest* req) {
     return inode_num;
 }
 
+// --- Implementasi Logika Persistence ---
+
+/** * Menyimpan array path_dirs ke file path.cfg di root directory.
+ * Format file: "path1\npath2\npath3"
+ */
+void save_persistent_path() {
+    // 1. Hapus file konfigurasi lama jika ada (agar bisa overwrite)
+    struct EXT2DriverRequest req_del = {
+        .parent_inode = 1, // Root
+        .name = PATH_CONFIG_FILE,
+        .name_len = strlen(PATH_CONFIG_FILE)
+    };
+    delete_file(&req_del); // Abaikan error jika file belum ada
+
+    // 2. Susun konten file dari array path_dirs
+    char file_content[BLOCK_SIZE]; // Buffer 512 bytes
+    memset(file_content, 0, BLOCK_SIZE);
+    
+    int offset = 0;
+    for (int i = 0; i < path_count; i++) {
+        int len = strlen(path_dirs[i]);
+        if (offset + len + 1 >= BLOCK_SIZE) break; // Buffer penuh
+        
+        memcpy(file_content + offset, path_dirs[i], len);
+        offset += len;
+        file_content[offset] = '\n'; // Delimiter
+        offset++;
+    }
+
+    // 3. Tulis file konfigurasi baru
+    struct EXT2DriverRequest req_write = {
+        .buf = file_content,
+        .name = PATH_CONFIG_FILE,
+        .name_len = strlen(PATH_CONFIG_FILE),
+        .parent_inode = 1, // Simpan di Root
+        .buffer_size = offset // Ukuran data yg ditulis
+    };
+    
+    int8_t ret = write_file(&req_write);
+    if (ret != 0) {
+        puts("Warning: Failed to save PATH persistence.\n", ERROR_COLOR);
+    }
+}
+
+/**
+ * Membaca path.cfg dan mengisi array path_dirs.
+ * Jika file tidak ada, set default ke "/"
+ */
+void load_persistent_path() {
+    uint8_t buffer[BLOCK_SIZE];
+    memset(buffer, 0, BLOCK_SIZE);
+
+    struct EXT2DriverRequest req_read = {
+        .buf = buffer,
+        .name = PATH_CONFIG_FILE,
+        .name_len = strlen(PATH_CONFIG_FILE),
+        .parent_inode = 1, // Root
+        .buffer_size = BLOCK_SIZE
+    };
+
+    int8_t ret = read_file(&req_read);
+
+    // Reset path memory
+    path_count = 0;
+    memset(path_dirs, 0, sizeof(path_dirs));
+
+    if (ret == 0) {
+        // File ditemukan, parsing konten (pisahkan dengan newline)
+        char* content = (char*)buffer;
+        int i = 0;
+        int path_idx = 0;
+        int char_idx = 0;
+
+        while (content[i] != '\0' && path_idx < MAX_PATH_DIRS) {
+            if (content[i] == '\n') {
+                path_dirs[path_idx][char_idx] = '\0'; // Null terminate string
+                path_idx++;
+                char_idx = 0;
+            } else {
+                if (char_idx < 63) {
+                    path_dirs[path_idx][char_idx] = content[i];
+                    char_idx++;
+                }
+            }
+            i++;
+        }
+        path_count = path_idx;
+        
+        // Handle jika file tidak diakhiri newline
+        if (char_idx > 0 && path_count < MAX_PATH_DIRS) {
+             path_dirs[path_count][char_idx] = '\0';
+             path_count++;
+        }
+
+    } else {
+        // File tidak ditemukan atau error, gunakan default
+        strcpy(path_dirs[0], "/");
+        path_count = 1;
+        save_persistent_path(); // Buat file default
+    }
+}
+
 // Deklarasi fungsi command
 void cmd_ls();
 void cmd_cat(char* filename);
@@ -198,6 +303,7 @@ void cmd_ps();
 void cmd_shutdown();
 void cmd_help();
 void cmd_badapple();
+void print_logo();
 
 int copy_recursive(uint32_t src_inode, uint32_t dst_parent_inode, char* dst_name);
 void find_recursive(uint32_t current_inode, char* current_path, char* target_name);
@@ -354,6 +460,9 @@ void eval_command() {
     else if (!strcmp(argv[0], "badapple")) {
         cmd_badapple();
     }
+    else if (!strcmp(argv[0], "export")) {
+        cmd_export();
+    }
     else if (!strcmp(argv[0], "shutdown")) {
         cmd_shutdown();
     }
@@ -364,11 +473,7 @@ void eval_command() {
     }
 }
 
-int main(void) {
-    activate_keyboard();
-    
-    // UI Banner Start
-    cmd_clear();
+void print_logo() {
     puts("\n", OUTPUT_COLOR);
     puts("   __                           ______    ______   __ \n", DIR_COLOR);
     puts("  |  \\                         /      \\  /      \\ |  \\\n", DIR_COLOR);
@@ -387,6 +492,14 @@ int main(void) {
     puts("\n", OUTPUT_COLOR);
     puts("Welcome back! Type 'help' to see commands.\n", HEADER_COLOR);
     puts("-----------------------------------------\n", 0x08);
+}
+
+int main(void) {
+    activate_keyboard();
+    init_path();
+    
+    // UI Banner Start
+    cmd_clear();
 
     while (true) {
         // UI Prompt Warna-warni
@@ -422,7 +535,9 @@ void cmd_help() {
     puts("  ps              - List processes\n", OUTPUT_COLOR);
     puts("  kill <pid>      - Kill process\n", OUTPUT_COLOR);
     puts("  exec <prog>     - Execute program\n", OUTPUT_COLOR);
+    puts("  export          - Manage PATH (add/rm/list)\n", OUTPUT_COLOR);
     puts("  clear           - Clear screen\n", OUTPUT_COLOR);
+    puts("  shutdown        - Turn off system\n", OUTPUT_COLOR);
     
     puts("\nSpecial:\n", DIR_COLOR);
     puts("  badapple        - Play animation\n", OUTPUT_COLOR);
@@ -928,6 +1043,7 @@ void cmd_grep(char* pattern, char* filename) {
 
 void cmd_clear() {
     syscall_clear();
+    print_logo();
 }
 
 void cmd_ps() {
@@ -989,6 +1105,86 @@ void cmd_ps() {
         
         puts(procs[i].name, OUTPUT_COLOR);
         puts("\n", OUTPUT_COLOR);
+    }
+}
+
+// --- Implementasi Command export ---
+// Usage: 
+//   export list
+//   export add /folder_baru
+//   export rm /folder_lama
+void cmd_export() {
+    if (argc < 2) {
+        puts("Usage:\n", OUTPUT_COLOR);
+        puts("  export list       - Show current PATH\n", OUTPUT_COLOR);
+        puts("  export add <path> - Add directory to PATH\n", OUTPUT_COLOR);
+        puts("  export rm <path>  - Remove directory from PATH\n", OUTPUT_COLOR);
+        return;
+    }
+
+    if (strcmp(argv[1], "list") == 0) {
+        puts("Current PATH:\n", DIR_COLOR);
+        for (int i = 0; i < path_count; i++) {
+            puts("  ", PATH_COLOR);
+            puts(path_dirs[i], PATH_COLOR);
+            puts("\n", PATH_COLOR);
+        }
+    } 
+    else if (strcmp(argv[1], "add") == 0) {
+        if (argc < 3) {
+            puts("Usage: export add <path>\n", ERROR_COLOR);
+            return;
+        }
+        if (path_count >= MAX_PATH_DIRS) {
+            puts("Error: PATH limit reached.\n", ERROR_COLOR);
+            return;
+        }
+        
+        // Cek duplikasi
+        for (int i = 0; i < path_count; i++) {
+            if (strcmp(path_dirs[i], argv[2]) == 0) {
+                puts("Path already exists.\n", ERROR_COLOR);
+                return;
+            }
+        }
+
+        // Tambahkan path
+        memset(path_dirs[path_count], 0, 64);
+        strcpy(path_dirs[path_count], argv[2]);
+        path_count++;
+        
+        save_persistent_path();
+        puts("Path added and saved.\n", DIR_COLOR);
+    } 
+    else if (strcmp(argv[1], "rm") == 0) {
+        if (argc < 3) {
+            puts("Usage: export rm <path>\n", ERROR_COLOR);
+            return;
+        }
+
+        int found_idx = -1;
+        for (int i = 0; i < path_count; i++) {
+            if (strcmp(path_dirs[i], argv[2]) == 0) {
+                found_idx = i;
+                break;
+            }
+        }
+
+        if (found_idx != -1) {
+            // Geser array untuk menutup lubang
+            for (int i = found_idx; i < path_count - 1; i++) {
+                strcpy(path_dirs[i], path_dirs[i+1]);
+            }
+            memset(path_dirs[path_count-1], 0, 64);
+            path_count--;
+            
+            save_persistent_path(); // SIMPAN KE DISK
+            puts("Path removed and saved.\n", DIR_COLOR);
+        } else {
+            puts("Path not found.\n", ERROR_COLOR);
+        }
+    } else {
+        puts("Unknown export command.\n", ERROR_COLOR);
     }
 }
 
