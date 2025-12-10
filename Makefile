@@ -34,6 +34,7 @@ KERNEL_OBJS = $(OUTPUT_FOLDER)/kernel-entrypoint.o \
 			  $(OUTPUT_FOLDER)/process.o \
 			  $(OUTPUT_FOLDER)/scheduler.o \
               $(OUTPUT_FOLDER)/context-switch.o \
+			  $(OUTPUT_FOLDER)/cmos.o \
 
 # Target utama
 all: build disk
@@ -102,6 +103,9 @@ $(OUTPUT_FOLDER)/scheduler.o: $(SOURCE_FOLDER)/scheduler/scheduler.c
 $(OUTPUT_FOLDER)/context-switch.o: $(SOURCE_FOLDER)/scheduler/context-switch.s
 	@$(ASM) $(AFLAGS) $< -o $@
 
+$(OUTPUT_FOLDER)/cmos.o: $(SOURCE_FOLDER)/driver/cmos.c
+	@$(CC) $(CFLAGS) $< -o $@
+
 # Melakukan linking kernel
 kernel: $(KERNEL_OBJS)
 	@$(LIN) $(LFLAGS) $(KERNEL_OBJS) -o $(OUTPUT_FOLDER)/kernel
@@ -156,14 +160,25 @@ user-shell: $(SOURCE_FOLDER)/crt0.s $(SOURCE_FOLDER)/user-shell.c $(SOURCE_FOLDE
 	@echo Linking user-shell and generate ELF32 for debugging...
 	@rm -f *.o
 
+clock: $(SOURCE_FOLDER)/crt0.s $(SOURCE_FOLDER)/clock.c $(SOURCE_FOLDER)/user-linker.ld
+	@$(ASM) $(AFLAGS) $(SOURCE_FOLDER)/crt0.s -o crt0.o
+	@$(CC) $(CFLAGS) -fno-pie $(SOURCE_FOLDER)/clock.c -o clock.o
+	@$(LIN) -T $(SOURCE_FOLDER)/user-linker.ld -melf_i386 --oformat=binary \
+		crt0.o clock.o -o $(OUTPUT_FOLDER)/clock
+	@echo Linking clock...
+	@rm -f *.o
+
 # Target bantu untuk memasukkan 'shell' ke 'storage.bin'
-insert-files: inserter user-shell
+insert-files: inserter user-shell clock
 	@echo Resetting disk image...
 	@rm -f $(OUTPUT_FOLDER)/$(DISK_NAME).bin
 	@qemu-img create -f raw $(OUTPUT_FOLDER)/$(DISK_NAME).bin 4M
 	
 	@echo Inserting shell into root directory...
 	@$(OUTPUT_FOLDER)/inserter $(OUTPUT_FOLDER)/shell 1 $(OUTPUT_FOLDER)/$(DISK_NAME).bin
+
+	@echo Inserting clock program into root directory...
+	@$(OUTPUT_FOLDER)/inserter $(OUTPUT_FOLDER)/clock 1 $(OUTPUT_FOLDER)/$(DISK_NAME).bin
 	
 	@echo Inserting intro.txt file into root directory...
 	@$(OUTPUT_FOLDER)/inserter src/intro.txt 1 $(OUTPUT_FOLDER)/$(DISK_NAME).bin

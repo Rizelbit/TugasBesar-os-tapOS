@@ -9,6 +9,12 @@
 #define ERROR_COLOR 0x0C // Merah
 #define DIR_COLOR 0x0B // Cyan
 
+struct ProcessInfo {
+    uint32_t pid;
+    char name[32];
+    uint32_t state;
+};
+
 /**
  * @brief Wrapper C untuk memanggil interrupt syscall 0x30
  */
@@ -80,6 +86,23 @@ void syscall_clear() {
     syscall(9, 0, 0, 0);
 }
 
+int32_t syscall_exec(struct EXT2DriverRequest* req) {
+    int32_t ret = -1;
+    syscall(11, (uint32_t)req, (uint32_t)&ret, 0);
+    return ret;
+}
+
+void syscall_kill(uint32_t pid) {
+    bool ret;
+    syscall(13, pid, (uint32_t)&ret, 0);
+    if (ret) puts("Process killed.\n", DEFAULT_COLOR);
+    else puts("Failed to kill process.\n", ERROR_COLOR);
+}
+
+void syscall_ps(struct ProcessInfo* buffer, uint32_t max_count) {
+    syscall(12, (uint32_t)buffer, max_count, 0);
+}
+
 // State Shell
 char cmd_buffer[CMD_BUFFER_SIZE];
 char* argv[MAX_ARGS];
@@ -98,6 +121,7 @@ void cmd_mv(char* src, char* dst);
 void cmd_find(char* filename);
 void cmd_grep(char* pattern, char* filename);
 void cmd_clear();
+void cmd_ps();
 
 int copy_recursive(uint32_t src_inode, uint32_t dst_parent_inode, char* dst_name);
 void find_recursive(uint32_t current_inode, char* current_path, char* target_name);
@@ -167,7 +191,6 @@ void eval_command() {
         if (argc >= 2) cmd_rm(argv[1]);
         else puts("Usage: rm <file>\n", ERROR_COLOR);
     }
-    // --- IMPLEMENTASI BARU ---
     else if (!strcmp(argv[0], "cp")) {
         if (argc >= 3) cmd_cp(argv[1], argv[2]);
         else puts("Usage: cp <src> <dst>\n", ERROR_COLOR);
@@ -186,6 +209,41 @@ void eval_command() {
     }
     else if (!strcmp(argv[0], "clear")) {
         cmd_clear();
+    }
+    else if (!strcmp(argv[0], "ps")) {
+        cmd_ps();
+    }
+    else if (!strcmp(argv[0], "clock")) {
+        // Jalankan clock sebagai proses baru
+        struct EXT2DriverRequest req = {
+            .name = "clock",
+            .name_len = 5,
+            .parent_inode = 1, // Asumsi clock ada di root
+            .buffer_size = 0x100000,
+        };
+        int32_t pid = syscall_exec(&req);
+        if (pid > 0) puts("Clock started.\n", DEFAULT_COLOR);
+        else puts("Failed to start clock.\n", ERROR_COLOR);
+    }
+    else if (!strcmp(argv[0], "kill")) {
+        if (argc >= 2) {
+            // Konversi string pid ke int (implementasi atoi sederhana)
+            uint32_t pid = 0;
+            char* s = argv[1];
+            while(*s) { pid = pid*10 + (*s - '0'); s++; }
+            syscall_kill(pid);
+        }
+    }
+    else if (!strcmp(argv[0], "exec")) {
+        if (argc >= 2) {
+             struct EXT2DriverRequest req = {
+                .name = argv[1],
+                .name_len = strlen(argv[1]),
+                .parent_inode = current_inode,
+                .buffer_size = 0x100000,
+            };
+            syscall_exec(&req);
+        }
     }
     else {
         puts("Unknown command: ", ERROR_COLOR);
@@ -746,5 +804,55 @@ void cmd_clear() {
         puts("\n", DEFAULT_COLOR);
     } else {
         puts("Wallpaper not found.\n", ERROR_COLOR);
+    }
+}
+
+/** @brief Implementasi 'ps' */
+void cmd_ps() {
+    struct ProcessInfo procs[16]; // Buffer untuk 16 proses
+    memset(procs, 0, sizeof(procs));
+
+    syscall_ps(procs, 16);
+
+    puts("PID  | State      | Name\n", DEFAULT_COLOR);
+    puts("----------------------------\n", DEFAULT_COLOR);
+
+    for (int i = 0; i < 16; i++) {
+        if (procs[i].pid == 0) break; // Terminator
+
+        // Cetak PID (manual itoa sederhana karena tidak ada printf)
+        char pid_str[16];
+        int temp = procs[i].pid;
+        int idx = 0;
+        if (temp == 0) pid_str[idx++] = '0';
+        while (temp > 0) {
+            pid_str[idx++] = (temp % 10) + '0';
+            temp /= 10;
+        }
+        // Reverse string PID
+        for(int j=0; j<idx/2; j++) {
+            char t = pid_str[j];
+            pid_str[j] = pid_str[idx-1-j];
+            pid_str[idx-1-j] = t;
+        }
+        pid_str[idx] = '\0';
+        
+        puts(pid_str, DEFAULT_COLOR);
+        
+        // Spasi alignment sederhana
+        if (procs[i].pid < 10) puts("    | ", DEFAULT_COLOR);
+        else puts("   | ", DEFAULT_COLOR);
+
+        // Cetak State
+        switch(procs[i].state) {
+            case 0: puts("READY      | ", DEFAULT_COLOR); break;
+            case 1: puts("RUNNING    | ", 0x0A); break; // Hijau
+            case 2: puts("BLOCKED    | ", ERROR_COLOR); break;
+            default: puts("UNKNOWN    | ", ERROR_COLOR); break;
+        }
+
+        // Cetak Nama
+        puts(procs[i].name, DEFAULT_COLOR);
+        puts("\n", DEFAULT_COLOR);
     }
 }

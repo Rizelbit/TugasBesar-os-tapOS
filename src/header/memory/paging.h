@@ -21,32 +21,34 @@ extern struct PageDirectory _paging_kernel_page_directory;
 
 
 /**
- * PERBAIKAN: Page Directory Entry Flag dan Entry digabung menjadi 
- * satu struct 32-bit (4-byte) yang utuh untuk menghindari masalah alignment C.
- * Ini adalah layout yang benar untuk 4MB PDE sesuai Intel Manual.
+ * Page Directory Entry Flag
+ * Menggunakan union untuk menjamin layout 32-bit yang tepat.
  */
-struct PageDirectoryEntry {
-    uint32_t present_bit        : 1;  // 0
-    uint32_t write_bit          : 1;  // 1
-    uint32_t user_bit           : 1;  // 2
-    uint32_t write_through      : 1;  // 3
-    uint32_t cache_disable      : 1;  // 4
-    uint32_t accessed           : 1;  // 5
-    uint32_t dirty_bit          : 1;  // 6 (digunakan sebagai 'dirty' di header Anda)
-    uint32_t use_pagesize_4_mb  : 1;  // 7 (Must be 1 for 4MiB)
-    uint32_t global_page        : 1;  // 8 (G)
-    uint32_t avail              : 3;  // 9-11 (Available/avail di header Anda)
-    uint32_t pat                : 1;  // 12
-    uint32_t reserved_high      : 9;  // 13-21 (Reserved)
-    uint32_t lower_address      : 10; // 22-31 (PhysAddr[31:22])
-} __attribute__((packed));
+typedef union {
+    struct {
+        uint32_t present_bit        : 1;
+        uint32_t write_bit          : 1;
+        uint32_t user_bit           : 1;
+        uint32_t write_through      : 1;
+        uint32_t cache_disable      : 1;
+        uint32_t accessed           : 1;
+        uint32_t dirty_bit          : 1;
+        uint32_t use_pagesize_4_mb  : 1;
+        uint32_t global_page        : 1;
+        uint32_t avail              : 3;
+        uint32_t pat                : 1;
+        uint32_t reserved_high      : 9;
+        uint32_t lower_address      : 10;
+    } __attribute__((packed));
+    uint32_t raw;
+} PageDirectoryEntry;
 
 /**
  * Page Directory, contain array of PageDirectoryEntry.
  * Warning: Address must be aligned in 4 KB
  */
 struct PageDirectory {
-    struct PageDirectoryEntry table[PAGE_ENTRY_COUNT];
+    PageDirectoryEntry table[PAGE_ENTRY_COUNT];
 } __attribute__((packed, aligned(0x1000)));
 
 /**
@@ -57,16 +59,11 @@ struct PageManagerState {
     uint32_t free_page_frame_count;
 } __attribute__((packed));
 
-
-/**
- * Edit page directory with respective parameter
- * PERBAIKAN: Parameter flag sekarang adalah bagian dari struct PageDirectoryEntry
- */
 void update_page_directory_entry(
     struct PageDirectory *page_dir,
     void *physical_addr, 
     void *virtual_addr, 
-    struct PageDirectoryEntry flag_struct // Menggunakan struct yang baru
+    PageDirectoryEntry flag_struct
 );
 
 /**
@@ -99,9 +96,9 @@ bool paging_free_user_page_frame(struct PageDirectory *page_dir, void *virtual_a
  * @param write_bit    Nilai baru untuk write_bit
  */
 void paging_set_page_flags(
-    struct PageDirectory *page_dir, 
-    void *virtual_addr, 
-    bool user_bit, 
+    struct PageDirectory *page_dir,
+    void *virtual_addr,
+    bool user_bit,
     bool write_bit
 );
 

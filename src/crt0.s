@@ -1,14 +1,17 @@
 global _start
 extern main
 
-section .crt0
+section .text
 _start:
-    ; (Nantinya, di sini kita akan setup stack, argc, argv)
-    
+    ; Panggil fungsi main()
     call main
     
-    ; TODO: Panggil syscall exit
+    ; Simpan return value main (eax) ke ebx sebagai argumen exit code
+    mov ebx, eax
     
-    ; Jika main return, loop selamanya
+    ; Panggil Syscall Exit (Service 10)
+    mov eax, 10
+    int 0x30
+
 .hang:
     jmp .hang

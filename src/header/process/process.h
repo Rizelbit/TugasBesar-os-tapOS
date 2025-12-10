@@ -68,4 +68,16 @@ extern uint8_t process_kernel_stacks[PROCESS_COUNT_MAX][KERNEL_PROCESS_STACK_SIZ
 
 int32_t process_create_user_process(struct EXT2DriverRequest request);
 
+/**
+ * Menghancurkan process berdasarkan PID.
+ * @return true jika sukses, false jika process tidak ditemukan
+ */
+bool process_destroy(uint32_t pid);
+
+/**
+ * Mengambil process control block berdasarkan PID.
+ * @return Pointer to PCB, NULL if not found
+ */
+struct ProcessControlBlock* process_get(uint32_t pid);
+
 #endif
