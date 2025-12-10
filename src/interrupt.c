@@ -16,6 +16,8 @@ extern void kernel_putchar(char c, uint8_t color);
 extern void kernel_puts(const char* str, uint32_t count, uint8_t color);
 extern uint32_t find_entry_in_dir(uint32_t parent_inode_number, const char *name, uint8_t name_len);
 
+extern struct ProcessControlBlock* process_get(uint32_t pid);
+
 struct ProcessInfo {
     uint32_t pid;
     char name[PROCESS_NAME_LENGTH_MAX];
@@ -199,7 +201,7 @@ void syscall_handler(struct InterruptFrame frame) {
 
         case 11: // Exec (Spawn Process)
             *((int32_t*) frame.cpu.general.ecx) = process_create_user_process(
-                *(struct EXT2DriverRequest*) frame.cpu.general.ebx
+                *(struct ProcessCreateRequest*) frame.cpu.general.ebx
             );
             break;
 
@@ -246,12 +248,26 @@ void syscall_handler(struct InterruptFrame frame) {
                 uint8_t r = (uint8_t) frame.cpu.general.ecx;
                 uint8_t c = (uint8_t) frame.cpu.general.edx;
                 
-                // Menulis langsung ke framebuffer (Kernel Mode bisa akses 0xC00B8000)
                 int i = 0;
                 while (str[i] != '\0') {
-                    // Pastikan framebuffer_write menggunakan (bg << 4 | fg)
                     framebuffer_write(r, c + i, str[i], 0xF, 0);
                     i++;
+                }
+            }
+            break;
+
+        case 16: // Wait for Process (Syscall Wait)
+            {
+                uint32_t pid = frame.cpu.general.ebx;
+                
+                while (true) {
+                    struct ProcessControlBlock *pcb = process_get(pid);
+                    
+                    if (pcb == NULL || pcb->metadata.state == PROCESS_STATE_TERMINATED) {
+                        break;
+                    }
+                    
+                    scheduler_switch_to_next_process();
                 }
             }
             break;

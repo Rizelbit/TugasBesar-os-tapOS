@@ -7,53 +7,62 @@
 #include "header/scheduler/scheduler.h"
 
 struct ProcessControlBlock _process_list[PROCESS_COUNT_MAX];
-
-// Stack Kernel - Aligned 16 byte
 __attribute__((aligned(16))) uint8_t process_kernel_stacks[PROCESS_COUNT_MAX][KERNEL_PROCESS_STACK_SIZE];
 
 extern struct PageDirectory _paging_kernel_page_directory;
+extern int8_t read(struct EXT2DriverRequest request);
 
 #define KERNEL_VIRTUAL_BASE 0xC0000000
 
-// Helper untuk mendapatkan alamat fisik dari Page Directory Kernel
 static uint32_t get_kernel_pd_phys_addr() {
     return (uint32_t)&_paging_kernel_page_directory - KERNEL_VIRTUAL_BASE;
 }
 
-int32_t process_create_user_process(struct EXT2DriverRequest request) {
-    int32_t free_slot_index = -1;
+int32_t process_create_user_process(struct ProcessCreateRequest request) {
+    int32_t slot = -1;
     for (int i = 0; i < PROCESS_COUNT_MAX; i++) {
         if (_process_list[i].metadata.state == PROCESS_STATE_TERMINATED || 
             _process_list[i].metadata.pid == 0) {
-            free_slot_index = i;
+            slot = i;
             break;
         }
     }
-    if (free_slot_index == -1) return -1;
+    if (slot == -1) return -1;
 
-    // Simpan PD saat ini (User PD milik caller)
-    struct PageDirectory *previous_pd = paging_get_current_page_directory_addr();
+    struct PageDirectory *caller_pd = paging_get_current_page_directory_addr();
     
-    // Copy nama file ke buffer lokal di Stack Kernel
-    // (Karena pointer request.name menunjuk ke memori User, yang tidak bisa dibaca setelah kita switch ke Kernel PD)
-    char filename_buffer[64]; 
-    memset(filename_buffer, 0, 64);
-    if (request.name != NULL && request.name_len < 64) {
-        memcpy(filename_buffer, request.name, request.name_len);
-    }
-    request.name = filename_buffer; // Update pointer request untuk menggunakan buffer kernel
+    // 1. Copy Argumen ke Buffer Kernel
+    char k_argv_buf[16][64]; 
+    int k_argc = request.argc;
+    if (k_argc > 16) k_argc = 16;
 
-    // Switch ke Kernel PD untuk operasi alokasi & mapping yang aman
+    if (request.executable_path == NULL) return -1;
+
+    char k_exec_name[64];
+    memset(k_exec_name, 0, 64);
+    int nlen = strlen(request.executable_path);
+    if(nlen > 63) nlen = 63;
+    memcpy(k_exec_name, request.executable_path, nlen);
+
+    for (int i = 0; i < k_argc; i++) {
+        memset(k_argv_buf[i], 0, 64);
+        if (request.argv[i] != NULL) {
+            int len = strlen(request.argv[i]);
+            if (len > 63) len = 63;
+            memcpy(k_argv_buf[i], request.argv[i], len);
+        }
+    }
+
+    // 2. Buat Page Directory Baru
     struct PageDirectory *kernel_pd_phys = (struct PageDirectory*) get_kernel_pd_phys_addr();
     paging_use_page_directory(kernel_pd_phys);
 
     struct PageDirectory *new_pd_phys = paging_create_new_page_directory();
-    if (new_pd_phys == NULL) {
-        paging_use_page_directory(previous_pd);
+    if (!new_pd_phys) {
+        paging_use_page_directory(caller_pd);
         return -1;
     }
 
-    // Map New PD ke Virtual 0x0 sementara di Kernel PD
     PageDirectoryEntry temp_flags = {
         .present_bit = 1, .write_bit = 1, .use_pagesize_4_mb = 1,
         .lower_address = ((uint32_t)new_pd_phys >> 22)
@@ -64,124 +73,107 @@ int32_t process_create_user_process(struct EXT2DriverRequest request) {
 
     struct PageDirectory *new_pd_virt = (struct PageDirectory*) 0;
 
-    // Alokasi User Code di Virtual 0x0 milik New PD
-    if (!paging_allocate_user_page_frame(new_pd_virt, (void*)0)) {
-        _paging_kernel_page_directory.table[0] = old_entry;
-        flush_single_tlb((void*)0);
-        paging_free_page_directory(new_pd_phys);
-        paging_use_page_directory(previous_pd);
-        return -1;
+    // Alokasi Stack User & Code
+    void* stack_addr = (void*)(0xBFC00000); 
+    if (!paging_allocate_user_page_frame(new_pd_virt, stack_addr) || 
+        !paging_allocate_user_page_frame(new_pd_virt, (void*)0)) {
+        goto cleanup_fail;
     }
-    // Biarkan writeable dulu untuk load file
+    paging_set_page_flags(new_pd_virt, stack_addr, true, true);
 
-    // Alokasi User Stack
-    void* stack_frame_addr = (void*)(0xBFC00000);
-    paging_allocate_user_page_frame(new_pd_virt, stack_frame_addr);
-    paging_set_page_flags(new_pd_virt, stack_frame_addr, true, true);
-
-    // Restore mapping Kernel PD sebelum switch context
+    // 3. Load File Executable
     _paging_kernel_page_directory.table[0] = old_entry;
     flush_single_tlb((void*)0);
-
-    // Switch ke New PD (User PD Baru) untuk Load File
-    // Di sini Virtual 0x0 sudah terpetakan ke frame user code
+    
     paging_use_page_directory(new_pd_phys);
 
-    request.buf = (void*)0; // Load ke Virtual 0x0
-    int8_t ret = read(request);
+    struct EXT2DriverRequest read_req = {
+        .buf = (void*)0,
+        .name = k_exec_name,
+        .name_len = strlen(k_exec_name),
+        .parent_inode = 1, // Pastikan root inode benar (biasanya 1 atau 2)
+        .buffer_size = 0x100000
+    };
     
-    // Switch balik ke Kernel PD untuk cleanup flag & setup PCB
+    if (read(read_req) != 0) {
+        paging_use_page_directory(kernel_pd_phys);
+        goto cleanup_fail;
+    }
+    
+    // 4. Inject Argumen ke User Stack
+    uint32_t esp = 0xC0000000;
+    uint32_t argv_ptrs[16];
+
+    for (int i = k_argc - 1; i >= 0; i--) {
+        int len = strlen(k_argv_buf[i]) + 1;
+        esp -= len;
+        memcpy((void*)esp, k_argv_buf[i], len);
+        argv_ptrs[i] = esp;
+    }
+    
+    esp -= (esp % 4); // Alignment
+    esp -= 4; *(uint32_t*)esp = 0; // Null terminator
+
+    for (int i = k_argc - 1; i >= 0; i--) {
+        esp -= 4; *(uint32_t*)esp = argv_ptrs[i];
+    }
+    uint32_t argv_base = esp;
+
+    esp -= 4; *(uint32_t*)esp = argv_base; // argv
+    esp -= 4; *(uint32_t*)esp = k_argc;    // argc
+    esp -= 4; *(uint32_t*)esp = 0;         // Fake return address
+
+    // 5. Setup PCB
     paging_use_page_directory(kernel_pd_phys);
 
-    if (ret != 0) {
-        paging_free_page_directory(new_pd_phys);
-        paging_use_page_directory(previous_pd);
-        return -1;
-    }
-
-    // Ubah flag user code menjadi Read-Only/Exec (optional)
-    // Map ulang sementara
-    _paging_kernel_page_directory.table[0] = temp_flags;
-    flush_single_tlb((void*)0);
-    paging_set_page_flags(new_pd_virt, (void*)0, true, true); // User=1, Write=1 (biar aman dulu)
-    _paging_kernel_page_directory.table[0] = old_entry;
-    flush_single_tlb((void*)0);
-
-    // Setup PCB
-    struct ProcessControlBlock *pcb = &_process_list[free_slot_index];
-    pcb->metadata.pid = free_slot_index + 1;
-    memcpy(pcb->metadata.name, request.name, request.name_len);
-    pcb->metadata.name[request.name_len] = '\0';
+    struct ProcessControlBlock *pcb = &_process_list[slot];
+    pcb->metadata.pid = slot + 1;
+    memcpy(pcb->metadata.name, k_exec_name, 32);
     pcb->metadata.state = PROCESS_STATE_READY;
-
+    
     pcb->memory.page_frame_used_count = 2;
     pcb->memory.virtual_addr_used[0] = (void*)0;
-    pcb->memory.virtual_addr_used[1] = stack_frame_addr;
+    pcb->memory.virtual_addr_used[1] = stack_addr;
 
     memset(&pcb->context, 0, sizeof(struct Context));
-    pcb->context.cs = GDT_KERNEL_CODE_SEGMENT_SELECTOR; 
+    pcb->context.cs = GDT_KERNEL_CODE_SEGMENT_SELECTOR;
     pcb->context.ss0 = GDT_KERNEL_DATA_SEGMENT_SELECTOR;
     pcb->context.page_directory_virtual_addr = new_pd_phys;
     pcb->context.eflags = CPU_EFLAGS_BASE_FLAG | CPU_EFLAGS_FLAG_INTERRUPT_ENABLE;
     pcb->context.eip = (uint32_t) kernel_execute_user_program;
+    
+    // --- DISINI PERBAIKAN STACK KERNEL ---
+    uint32_t *kstack = (uint32_t*) (process_kernel_stacks[slot] + KERNEL_PROCESS_STACK_SIZE);
+    
+    // Menyusun stack agar kernel_execute_user_program bisa mengambil argumennya
+    kstack--; *kstack = esp;         // [ESP+8] User Stack Pointer
+    kstack--; *kstack = (uint32_t)0; // [ESP+4] User Entry Point (0x0)
+    kstack--; *kstack = 0;           // [ESP+0] Dummy Return Address
+    
+    pcb->context.esp = (uint32_t) kstack;
+    // -------------------------------------
 
-    // Setup Kernel Stack
-    uint32_t *stack_top = (uint32_t*) (process_kernel_stacks[free_slot_index] + KERNEL_PROCESS_STACK_SIZE);
-    stack_top--; *stack_top = 0; 
-    stack_top--; *stack_top = 0; 
-    pcb->context.esp = (uint32_t) stack_top;
-
-    // Kembalikan CR3 ke caller (User PD sebelumnya)
-    paging_use_page_directory(previous_pd);
-
+    paging_use_page_directory(caller_pd);
     return pcb->metadata.pid;
-}
 
-struct ProcessControlBlock* process_get(uint32_t pid) {
-    if (pid == 0 || pid > PROCESS_COUNT_MAX) return NULL;
-    return &_process_list[pid - 1];
+cleanup_fail:
+    _paging_kernel_page_directory.table[0] = old_entry;
+    flush_single_tlb((void*)0);
+    paging_use_page_directory(caller_pd);
+    paging_free_page_directory(new_pd_phys);
+    return -1;
 }
 
 bool process_destroy(uint32_t pid) {
     if (pid == 0 || pid > PROCESS_COUNT_MAX) return false;
-    struct ProcessControlBlock *pcb = &_process_list[pid - 1];
+    struct ProcessControlBlock *pcb = &_process_list[pid-1];
     if (pcb->metadata.state == PROCESS_STATE_TERMINATED) return false;
-
-    // Switch ke Kernel PD untuk operasi free agar aman
-    struct PageDirectory *previous_pd = paging_get_current_page_directory_addr();
-    struct PageDirectory *kernel_pd_phys = (struct PageDirectory*) get_kernel_pd_phys_addr();
-    paging_use_page_directory(kernel_pd_phys);
-
-    // Map PD process ke 0x0
-    PageDirectoryEntry temp_flags = {
-        .present_bit = 1, .write_bit = 1, .use_pagesize_4_mb = 1,
-        .lower_address = ((uint32_t)pcb->context.page_directory_virtual_addr >> 22)
-    };
-    PageDirectoryEntry old_entry = _paging_kernel_page_directory.table[0];
-    _paging_kernel_page_directory.table[0] = temp_flags;
-    flush_single_tlb((void*)0);
-    
-    struct PageDirectory *pd_virt = (struct PageDirectory*) 0;
-
-    // Free frames
-    for (uint32_t i = 0; i < pcb->memory.page_frame_used_count; i++) {
-        void* virtual_addr = pcb->memory.virtual_addr_used[i];
-        paging_free_user_page_frame(pd_virt, virtual_addr);
-    }
-    
-    // Restore mapping
-    _paging_kernel_page_directory.table[0] = old_entry;
-    flush_single_tlb((void*)0);
-
-    // Free PD itself
-    paging_free_page_directory(pcb->context.page_directory_virtual_addr);
     
     pcb->metadata.state = PROCESS_STATE_TERMINATED;
-    pcb->memory.page_frame_used_count = 0;
-    
-    if (previous_pd != pcb->context.page_directory_virtual_addr) {
-        paging_use_page_directory(previous_pd);
-    }
-
     return true;
+}
+
+struct ProcessControlBlock* process_get(uint32_t pid) {
+    if (pid == 0 || pid > PROCESS_COUNT_MAX) return NULL;
+    return &_process_list[pid-1];
 }

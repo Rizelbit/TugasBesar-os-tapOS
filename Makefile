@@ -168,8 +168,15 @@ clock: $(SOURCE_FOLDER)/crt0.s $(SOURCE_FOLDER)/clock.c $(SOURCE_FOLDER)/user-li
 	@echo Linking clock...
 	@rm -f *.o
 
+hello: $(SOURCE_FOLDER)/crt0.s $(SOURCE_FOLDER)/external/hello.c $(SOURCE_FOLDER)/user-linker.ld
+	@$(ASM) $(AFLAGS) $(SOURCE_FOLDER)/crt0.s -o crt0.o
+	@$(CC) $(CFLAGS) -fno-pie $(SOURCE_FOLDER)/external/hello.c -o hello.o
+	@$(LIN) -T $(SOURCE_FOLDER)/user-linker.ld -melf_i386 --oformat=binary \
+		crt0.o hello.o -o $(OUTPUT_FOLDER)/hello
+	@rm -f *.o
+
 # Target bantu untuk memasukkan 'shell' ke 'storage.bin'
-insert-files: inserter user-shell clock
+insert-files: inserter user-shell clock hello
 	@echo Resetting disk image...
 	@rm -f $(OUTPUT_FOLDER)/$(DISK_NAME).bin
 	@qemu-img create -f raw $(OUTPUT_FOLDER)/$(DISK_NAME).bin 4M
@@ -179,6 +186,9 @@ insert-files: inserter user-shell clock
 
 	@echo Inserting clock program into root directory...
 	@$(OUTPUT_FOLDER)/inserter $(OUTPUT_FOLDER)/clock 1 $(OUTPUT_FOLDER)/$(DISK_NAME).bin
+
+	@echo Inserting hello program...
+	@$(OUTPUT_FOLDER)/inserter $(OUTPUT_FOLDER)/hello 1 $(OUTPUT_FOLDER)/$(DISK_NAME).bin
 	
 	@echo Inserting intro.txt file into root directory...
 	@$(OUTPUT_FOLDER)/inserter src/intro.txt 1 $(OUTPUT_FOLDER)/$(DISK_NAME).bin

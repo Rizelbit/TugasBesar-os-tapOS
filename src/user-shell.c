@@ -1,6 +1,7 @@
 #include <stdint.h>
 #include "header/filesystem/ext2.h"
 #include "header/driver/disk.h"
+#include "header/stdlib/string.h"
 
 #define CMD_BUFFER_SIZE 256
 #define MAX_ARGS 16
@@ -8,12 +9,30 @@
 #define DEFAULT_COLOR 0x0F // Putih
 #define ERROR_COLOR 0x0C // Merah
 #define DIR_COLOR 0x0B // Cyan
+#define MAX_PATH_DIRS 8
+
+struct ProcessCreateRequest {
+    const char* executable_path;
+    uint32_t argc;
+    char** argv;
+} __attribute__((packed));
 
 struct ProcessInfo {
     uint32_t pid;
     char name[32];
     uint32_t state;
 };
+
+char cmd_buffer[CMD_BUFFER_SIZE];
+char* argv[MAX_ARGS];
+int argc;
+uint32_t current_inode = 1; 
+char path_dirs[MAX_PATH_DIRS][64]; 
+int path_count = 0;
+
+void puts(const char* str, uint8_t color);
+int32_t syscall_exec(struct ProcessCreateRequest* req);
+void exec_program(char* prog_name, int p_argc, char* p_argv[]);
 
 /**
  * @brief Wrapper C untuk memanggil interrupt syscall 0x30
@@ -27,6 +46,85 @@ void syscall(uint32_t eax, uint32_t ebx, uint32_t ecx, uint32_t edx) {
     
     // Panggil interrupt
     __asm__ volatile("int $0x30");
+}
+
+int32_t syscall_exec(struct ProcessCreateRequest* req) {
+    int32_t ret = -1;
+    syscall(11, (uint32_t)req, (uint32_t)&ret, 0);
+    return ret;
+}
+
+void syscall_kill(uint32_t pid) {
+    bool ret;
+    syscall(13, pid, (uint32_t)&ret, 0);
+    if (ret) puts("Process killed.\n", DEFAULT_COLOR);
+    else puts("Failed to kill process.\n", ERROR_COLOR);
+}
+
+void syscall_wait(uint32_t pid) {
+    syscall(16, pid, 0, 0);
+}
+
+void syscall_ps(struct ProcessInfo* buffer, uint32_t max_count) {
+    syscall(12, (uint32_t)buffer, max_count, 0);
+}
+
+void syscall_clear() {
+    syscall(9, 0, 0, 0);
+}
+
+void init_path() {
+    strcpy(path_dirs[0], "/");
+    path_count = 1;
+}
+
+// Update fungsi exec untuk mencari di PATH
+void exec_program(char* prog_name, int p_argc, char* p_argv[]) {
+    struct ProcessCreateRequest req;
+    req.argc = p_argc;
+    req.argv = p_argv;
+
+    int32_t ret = -1;
+    
+    // 1. Coba path langsung (misal user ketik "/clock")
+    req.executable_path = prog_name;
+    ret = syscall_exec(&req);
+    
+    if (ret > 0) {
+        syscall_wait(ret);
+        return; 
+    }
+
+    // 2. Jika tidak ada slash, cari di PATH (misal user ketik "clock")
+    bool has_slash = false;
+    for(size_t i=0; i<strlen(prog_name); i++) {
+        if(prog_name[i] == '/') has_slash = true;
+    }
+
+    if (!has_slash) {
+        char tmp_path[128];
+        for (int i = 0; i < path_count; i++) {
+            memset(tmp_path, 0, 128);
+            strcpy(tmp_path, path_dirs[i]);
+            
+            if (path_dirs[i][strlen(path_dirs[i])-1] != '/') 
+                strcat(tmp_path, "/");
+            
+            strcat(tmp_path, prog_name);
+            
+            req.executable_path = tmp_path;
+            ret = syscall_exec(&req);
+            
+            if (ret > 0) {
+                syscall_wait(ret);
+                return;
+            }
+        }
+    }
+    
+    puts("Command not found: ", ERROR_COLOR);
+    puts(prog_name, ERROR_COLOR);
+    puts("\n", ERROR_COLOR);
 }
 
 /** @brief Syscall 6: Mencetak string ke layar */
@@ -80,35 +178,6 @@ uint32_t find_inode(struct EXT2DriverRequest* req) {
     syscall(8, (uint32_t)req, (uint32_t)&inode_num, 0);
     return inode_num;
 }
-
-/** @brief Syscall 9: Membersihkan layar (Clear Screen) */
-void syscall_clear() {
-    syscall(9, 0, 0, 0);
-}
-
-int32_t syscall_exec(struct EXT2DriverRequest* req) {
-    int32_t ret = -1;
-    syscall(11, (uint32_t)req, (uint32_t)&ret, 0);
-    return ret;
-}
-
-void syscall_kill(uint32_t pid) {
-    bool ret;
-    syscall(13, pid, (uint32_t)&ret, 0);
-    if (ret) puts("Process killed.\n", DEFAULT_COLOR);
-    else puts("Failed to kill process.\n", ERROR_COLOR);
-}
-
-void syscall_ps(struct ProcessInfo* buffer, uint32_t max_count) {
-    syscall(12, (uint32_t)buffer, max_count, 0);
-}
-
-// State Shell
-char cmd_buffer[CMD_BUFFER_SIZE];
-char* argv[MAX_ARGS];
-int argc;
-// Inode direktori saat ini. Dimulai dari 1 (root).
-uint32_t current_inode = 1; 
 
 // Deklarasi fungsi command
 void cmd_ls();
@@ -214,12 +283,11 @@ void eval_command() {
         cmd_ps();
     }
     else if (!strcmp(argv[0], "clock")) {
-        // Jalankan clock sebagai proses baru
-        struct EXT2DriverRequest req = {
-            .name = "clock",
-            .name_len = 5,
-            .parent_inode = 1, // Asumsi clock ada di root
-            .buffer_size = 0x100000,
+        char* clock_argv[] = {"clock"};
+        struct ProcessCreateRequest req = {
+            .executable_path = "clock",
+            .argc = 1,
+            .argv = clock_argv
         };
         int32_t pid = syscall_exec(&req);
         if (pid > 0) puts("Clock started.\n", DEFAULT_COLOR);
@@ -236,13 +304,9 @@ void eval_command() {
     }
     else if (!strcmp(argv[0], "exec")) {
         if (argc >= 2) {
-             struct EXT2DriverRequest req = {
-                .name = argv[1],
-                .name_len = strlen(argv[1]),
-                .parent_inode = current_inode,
-                .buffer_size = 0x100000,
-            };
-            syscall_exec(&req);
+             exec_program(argv[1], argc - 1, &argv[1]);
+        } else {
+            puts("Usage: exec <program> [args...]\n", ERROR_COLOR);
         }
     }
     else {
@@ -263,7 +327,7 @@ int main(void) {
         parse_command();
         eval_command();
     }
-    return 0; // Tidak akan pernah tercapai
+    return 0;
 }
 
 // --- Implementasi Perintah ---
