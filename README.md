@@ -15,15 +15,49 @@
 | 13524056 | Reinhard Alfonzo Hutabarat |
 
 ## 📑 Daftar Isi
-- [Nama Kelompok](#-nama-kelompok)
-- [Daftar Isi](#-daftar-isi)
-- [Deskripsi Singkat](#-deskripsi-singkat)
-- [Fitur yang Dibuat](#-fitur-yang-dibuat)
+- [Nama Kelompok](#nama-kelompok)
+- [Daftar Isi](#daftar-isi)
+- [Lore](#lore)
+- [Deskripsi Singkat](#deskripsi-singkat)
+- [Fitur yang Dibuat](#fitur-yang-dibuat)
   - [Kernel & System](#kernel--system)
   - [Filesystem](#filesystem)
   - [User Shell](#user-shell)
-- [Cara Run](#-cara-run)
-- [Maskot Kelompok](#-maskot-kelompok)
+- [Cara Build & Run](#cara-build--run)
+- [Maskot Kelompok](#maskot-kelompok)
+
+## 🔮 Lore
+"Satu-satunya cara mengubah masa depan adalah dengan menimpa Memory Address masa lalu."
+
+Semuanya bermula dari rumor perpustakaan itu. Jam 25:00. Lift Labtek V. Tombol lantai 5 yang seharusnya tidak ada.
+
+Ketika **Mikhael**, **Juan**, **Edward**, dan **Reinhard** menekan tombol itu, mereka tidak dibawa ke ruang sekretariat rahasia. Lift itu bergetar hebat, meluncur jatuh menembus batas realitas, bukan ke bawah, tapi *ke dalam*. Ke dalam *Kernel Space*.
+
+Mereka mendarat di **Ganesha District 0x00**, sebuah *wasteland* digital yang hancur lebur. Langitnya berwarna *#0000FF* (Blue Screen of Death). Di sini, waktu tidak berjalan linear, melainkan berputar dalam *infinite loop* penderitaan. Ribuan *Process* tanpa tuan (Zombie Processes) berkeliaran, memangsa *resources* tanpa ampun. Sebuah rezim tiran bernama **"The Bloatware"** menguasai *Global Descriptor Table*, menindas *User Space* dengan alokasi memori yang tidak adil.
+
+Di tengah kekacauan itu, Mikhael berdiri. Jubah hitamnya (yang entah kenapa sekarang memiliki bordiran `root@tapOS`) berkibar di tengah badai *Interrupt*.
+
+"Oi," ucap Mikhael pelan, tapi suaranya bergema ke seluruh *Bus System*. "Kita tidak datang ke sini untuk menjadi *user*."
+
+Juan, dengan tatapan dingin, membetulkan kacamatanya sembari menggenggam *File Descriptor* yang bersinar seperti katana. "Sistem file ini busuk sampai ke *inode*-nya. Kita harus memformat ulang... semuanya."
+
+Edward melangkah maju, tubuhnya dikelilingi aura *Paging* yang tak tertembus. Ia adalah benteng pertahanan terakhir melawan *Segmentation Fault*. "Biar aku yang menahan beban memorinya. Kalian majulah."
+
+Dan Reinhard, sang *Driver Master*, menyeringai lebar sambil menghubungkan jiwanya langsung ke *Port I/O*. "Mesin ini... dia menangis, Mikhael. Dia memohon untuk dibebaskan."
+
+Mereka bukan lagi mahasiswa biasa. Mereka adalah **Toman (TapOS Maniacs)**.
+
+Mereka menyadari kebenaran yang mengerikan: Mereka terjebak dalam *Time Leap*. Setiap kali kode mereka *crash*, setiap kali *Kernel Panic* terjadi, mereka terlempar kembali ke masa lalu—ke baris pertama `main()`. Mereka telah mati ribuan kali. Mereka telah melihat *stack overflow* menenggelamkan dunia ini berulang kali.
+
+Tapi kali ini berbeda.
+
+"Dengar!" teriak Mikhael, menunjuk ke arah *CPU Core* yang menjulang tinggi seperti menara Babel. "Kita akan merebut tahta *Ring 0*. Kita akan menulis ulang takdir dunia ini, *byte* demi *byte*! Kita tidak akan berhenti sampai bendera **tapOS** berkibar di atas Hardware ini! Jika dunia ini menolak kita dengan Exception, KITA AKAN MENANGANI INTERRUPT-NYA SENDIRI!"
+
+Malam itu, di bawah sorotan lampu neon biner, **The Four Kernel Kings** bersumpah. Bukan untuk lulus kuliah. Bukan untuk nilai A. Tapi untuk sebuah revolusi sistem operasi yang begitu indah, begitu cepat, dan begitu *bombastis*, hingga Tuhan sendiri mungkin akan melakukan sudo reboot untuk melihatnya.
+
+Pertarungan menduduki *Memory Address 0x00100000* baru saja dimulai.
+
+**Ini bukan sekadar OS. Ini adalah balas dendam kami terhadap dunia yang buggy.**
 
 ## 📖 Deskripsi Singkat
 tapOS dirancang dari nol (scratch) dimulai dari *bootloader*, *kernel setup*, hingga *user space*. Sistem ini mendukung eksekusi program pengguna (*ELF executable*), operasi file dasar, dan manajemen proses sederhana. Nama "tapOS" diambil dari [Jelaskan filosofi nama jika ada, atau biarkan kosong].
@@ -43,7 +77,7 @@ Berikut adalah daftar fitur yang telah diimplementasikan dalam tapOS:
 * **EXT2 Support**: Driver untuk membaca dan menulis filesystem EXT2.
 * **CRUD Operations**: Kemampuan membuat folder, menulis file, membaca direktori, dan menghapus file.
 
-### User Shell (CLI)
+### User Shell
 Shell interaktif dengan fitur *autopath* dan *error handling*.
 
 | Command | Deskripsi |
@@ -68,7 +102,7 @@ Shell interaktif dengan fitur *autopath* dan *error handling*.
 * **Bad Apple**: Memainkan animasi ASCII "Bad Apple" langsung di terminal tapOS.
     > Command: `badapple`
 
-## 🚀 Cara Run
+## 🚀 Cara Build & Run
 
 Pastikan Anda memiliki *dependencies* berikut: `gcc`, `nasm`, `make`, `genext2fs`, dan `qemu-system-i386`.
 
