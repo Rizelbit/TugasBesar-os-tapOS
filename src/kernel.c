@@ -39,6 +39,12 @@ static void scroll_screen(void) {
         last_line[i * 2 + 1] = 0x07;
     }
 
+    uint8_t *second_last_line = framebuffer + (FRAMEBUFFER_HEIGHT - 2) * line_size_bytes;
+    for (uint16_t i = 71; i < 80; i++) {
+        second_last_line[i * 2] = ' '; 
+        second_last_line[i * 2 + 1] = 0x07;
+    }
+
     // Reset kursor baris terakhir
     k_row = FRAMEBUFFER_HEIGHT - 1;
     k_col = 0;

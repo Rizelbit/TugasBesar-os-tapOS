@@ -49,6 +49,13 @@ run: build
 		-drive file=$(OUTPUT_FOLDER)/$(DISK_NAME).bin,format=raw,if=ide,index=0,media=disk \
 		-cdrom $(OUTPUT_FOLDER)/$(ISO_NAME).iso
 
+run-persist: kernel iso
+	qemu-system-i386 -s -S -d int,cpu_reset -no-reboot \
+		-machine pcspk-audiodev=snd0 \
+		-audiodev pa,id=snd0,out.latency=20000 \
+		-drive file=$(OUTPUT_FOLDER)/$(DISK_NAME).bin,format=raw,if=ide,index=0,media=disk \
+		-cdrom $(OUTPUT_FOLDER)/$(ISO_NAME).iso
+
 # Menjalankan QEMU tanpa debug (no gdb, no logging)
 run-nodbg: build
 	qemu-system-i386 \
