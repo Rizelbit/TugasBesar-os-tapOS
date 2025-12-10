@@ -7,6 +7,7 @@
 #include "header/driver/cmos.h"
 #include "header/process/process.h"
 #include "header/stdlib/string.h"
+#include "header/driver/speaker.h"
 
 extern int8_t read_directory(struct EXT2DriverRequest *request);
 extern int8_t read(struct EXT2DriverRequest request);
@@ -15,6 +16,7 @@ extern int8_t delete(struct EXT2DriverRequest request);
 extern void kernel_putchar(char c, uint8_t color);
 extern void kernel_puts(const char* str, uint32_t count, uint8_t color);
 extern uint32_t find_entry_in_dir(uint32_t parent_inode_number, const char *name, uint8_t name_len);
+extern void power_off(void);
 
 extern struct ProcessControlBlock* process_get(uint32_t pid);
 
@@ -271,8 +273,17 @@ void syscall_handler(struct InterruptFrame frame) {
                 }
             }
             break;
-
+        
+        case 17: // Syscall BEEP (Speaker)
+            speaker_beep();
+            break;
+        
+        case 18: // Syscall Shutdown
+            power_off();
+            break;
+        
         default:
             break;
+            
     }
 }
