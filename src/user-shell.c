@@ -453,12 +453,27 @@ void eval_command() {
             puts("Usage: exec <program> [args...]\n", ERROR_COLOR);
         }
     }
-    // --- FITUR BARU ---
     else if (!strcmp(argv[0], "help")) {
         cmd_help();
     }
     else if (!strcmp(argv[0], "badapple")) {
         cmd_badapple();
+    }
+    else if (!strcmp(argv[0], "donut")) {
+        char* donut_argv[] = {"donut"};
+        struct ProcessCreateRequest req = {
+            .executable_path = "donut",
+            .argc = 1,
+            .argv = donut_argv
+        };
+        int32_t pid = syscall_exec(&req);
+        
+        if (pid > 0) {
+            syscall_wait(pid);
+            print_logo();
+        } else {
+            puts("Failed to start donut.\n", ERROR_COLOR);
+        }
     }
     else if (!strcmp(argv[0], "export")) {
         cmd_export();
@@ -1155,7 +1170,7 @@ void cmd_export() {
         
         save_persistent_path();
         puts("Path added and saved.\n", DIR_COLOR);
-    } 
+    }
     else if (strcmp(argv[1], "rm") == 0) {
         if (argc < 3) {
             puts("Usage: export rm <path>\n", ERROR_COLOR);
