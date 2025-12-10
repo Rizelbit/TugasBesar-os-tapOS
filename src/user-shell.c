@@ -17,6 +17,7 @@
 #define PATH_CONFIG_FILE "path.cfg"
 
 uint8_t fs_buffer[BLOCK_SIZE * 16];
+uint8_t dir_list_buf[BLOCK_SIZE * 4];
 
 struct ProcessCreateRequest {
     const char* executable_path;
@@ -311,6 +312,102 @@ void print_logo();
 int copy_recursive(uint32_t src_inode, uint32_t dst_parent_inode, char* dst_name);
 void find_recursive(uint32_t current_inode, char* current_path, char* target_name);
 
+const char* BUILTIN_CMDS[] = {
+    "ls", "cd", "cat", "mkdir", "rm", "cp", "mv", "find", "grep",
+    "clear", "ps", "clock", "kill", "exec", "export", "shutdown", 
+    "help", "badapple", "sh"
+};
+
+const int BUILTIN_COUNT = 19;
+void handle_autocomplete(int* current_idx) {
+    if (*current_idx == 0) return;
+
+    int start_pos = *current_idx;
+    while(start_pos > 0 && cmd_buffer[start_pos-1] != ' ') {
+        start_pos--;
+    }
+    
+    char* partial = &cmd_buffer[start_pos];
+    int partial_len = *current_idx - start_pos;
+    if (partial_len == 0) return;
+    
+    if (start_pos == 0) { 
+        for (int i = 0; i < BUILTIN_COUNT; i++) {
+            const char* cmd = BUILTIN_CMDS[i];
+        
+            bool match = true;
+            int cmd_len = strlen(cmd);
+            
+            if (cmd_len < partial_len) match = false; 
+            else {
+                for(int j=0; j<partial_len; j++) {
+                    if (cmd[j] != partial[j]) { match = false; break; }
+                }
+            }
+
+            if (match) {
+                char* remaining = (char*)cmd + partial_len;
+                int rem_len = strlen(remaining);
+
+                if (*current_idx + rem_len < CMD_BUFFER_SIZE - 1) {
+                    puts(remaining, PROMPT_COLOR); 
+                    
+                    for(int k=0; k<rem_len; k++) {
+                        cmd_buffer[*current_idx] = remaining[k];
+                        (*current_idx)++;
+                    }
+                    cmd_buffer[*current_idx] = '\0';
+                }
+                return; 
+            }
+        }
+    }
+    
+    struct EXT2DriverRequest ls_req = {
+        .buf = dir_list_buf, .name = ".", .name_len = 1,
+        .parent_inode = current_inode, .buffer_size = BLOCK_SIZE * 4 
+    };
+    
+    if (read_directory(&ls_req) != 0) return;
+
+    struct EXT2DirectoryEntry* entry = (struct EXT2DirectoryEntry*) dir_list_buf;
+    uint32_t offset = 0;
+    
+    while (offset < ls_req.buffer_size) { 
+        if (entry->rec_len == 0) break;
+
+        if (entry->inode != 0) {
+            char filename[256];
+            memset(filename, 0, 256);
+            memcpy(filename, (void*)entry + sizeof(struct EXT2DirectoryEntry), entry->name_len);
+            
+            bool match = true;
+            if (filename[0] == '.') match = false; 
+
+            for(int i=0; i<partial_len; i++) {
+                if (filename[i] != partial[i]) { match = false; break; }
+            }
+
+            if (match) {
+                char* remaining = &filename[partial_len];
+                int rem_len = strlen(remaining);
+                
+                if (rem_len > 0 && *current_idx + rem_len < CMD_BUFFER_SIZE - 1) {
+                    puts(remaining, PROMPT_COLOR);
+                    for(int k=0; k<rem_len; k++) {
+                        cmd_buffer[*current_idx] = remaining[k];
+                        (*current_idx)++;
+                    }
+                    cmd_buffer[*current_idx] = '\0';
+                }
+                break; 
+            }
+        }
+        offset += entry->rec_len;
+        entry = (struct EXT2DirectoryEntry*)(dir_list_buf + offset);
+    }
+}
+
 void read_command() {
     int i = 0;
     char c;
@@ -333,6 +430,9 @@ void read_command() {
                 cmd_buffer[i] = '\0';
                 syscall(5, (uint32_t)'\b', OUTPUT_COLOR, 0);
             }
+        } else if (c == '\t') { 
+            cmd_buffer[i] = '\0'; 
+            handle_autocomplete(&i);
         } else {
             cmd_buffer[i] = c;
             syscall(5, (uint32_t)c, OUTPUT_COLOR, 0);
@@ -598,7 +698,7 @@ void cmd_badapple() {
     puts("Animation Finished.\n", HEADER_COLOR);
 }
 void cmd_sh(char* filename) {
-    memset(fs_buffer, 0, BLOCK_SIZE * 16);
+    uint8_t script_buffer[BLOCK_SIZE * 16]; 
     struct EXT2DriverRequest req = {
         .buf = fs_buffer,
         .name = filename,
@@ -611,8 +711,7 @@ void cmd_sh(char* filename) {
         puts("sh: script file not found\n", ERROR_COLOR);
         return;
     }
-
-    char* script_content = (char*)fs_buffer;
+    char* script_content = (char*)script_buffer;
     int len = strlen(script_content);
     int line_start = 0;
 
