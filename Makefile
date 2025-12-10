@@ -228,3 +228,6 @@ insert-files: inserter user-shell clock hello donut
 
 	@echo Inserting donut program...
 	@$(OUTPUT_FOLDER)/inserter $(OUTPUT_FOLDER)/donut 1 $(OUTPUT_FOLDER)/$(DISK_NAME).bin
+	
+	@echo Inserting Shell Script...
+	@$(OUTPUT_FOLDER)/inserter src/script.sh 1 $(OUTPUT_FOLDER)/$(DISK_NAME).bin
