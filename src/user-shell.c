@@ -15,8 +15,12 @@
 #define HEADER_COLOR 0x0E // Kuning
 #define MAX_PATH_DIRS 8
 #define PATH_CONFIG_FILE "path.cfg"
+#define VGA_WIDTH 80
+#define VGA_HEIGHT 25
+#define BIG_BUFFER_SIZE (256 * 1024)
+#define FRAME_HEIGHT 25
 
-uint8_t fs_buffer[BLOCK_SIZE * 16];
+uint8_t fs_buffer[BIG_BUFFER_SIZE];
 uint8_t dir_list_buf[BLOCK_SIZE * 4];
 
 struct ProcessCreateRequest {
@@ -656,47 +660,6 @@ void cmd_help() {
     puts("\n", OUTPUT_COLOR);
 }
 
-void cmd_badapple() {
-    cmd_clear();
-    char frame[25 * 80];
-    int offset = 0;
-    
-    // Play loop (about 300 frames)
-    for (int f = 0; f < 300; f++) {
-        // Clear buffer manual
-        for (int i = 0; i < 25 * 80; i++) {
-            frame[i] = ' ';
-        }
-        
-        // Render Wave
-        for (int x = 0; x < 80; x++) {
-            int y1 = 12 + ( (x + offset) % 20 < 10 ? 4 : -4 );
-            int y2 = 12 + ( (x + offset + 5) % 16 < 8 ? 2 : -2 );
-            
-            if (y1 >= 0 && y1 < 25) {
-                frame[y1 * 80 + x] = '#';
-            }
-            if (y2 >= 0 && y2 < 25) {
-                frame[y2 * 80 + x] = '*';
-            }
-        }
-
-        syscall_clear(); 
-        // Print per baris (frame buffer size 80 char)
-        for (int r = 0; r < 25; r++) {
-            char line[81];
-            memcpy(line, &frame[r*80], 80);
-            line[80] = '\0';
-            puts(line, 0x0F); 
-        }
-
-        // Delay loop
-        for(volatile int d = 0; d < 200000; d++); 
-        offset++;
-    }
-    cmd_clear();
-    puts("Animation Finished.\n", HEADER_COLOR);
-}
 void cmd_sh(char* filename) {
     uint8_t script_buffer[BLOCK_SIZE * 16]; 
     struct EXT2DriverRequest req = {
@@ -1346,3 +1309,133 @@ void cmd_shutdown() {
     syscall(18, 0, 0, 0);
 }
 
+void sleep_frames(uint32_t count) {
+    for (uint32_t i = 0; i < count * 6000000; i++) {
+        __asm__ volatile("nop");
+    }
+}
+
+void syscall_framebuffer_write(uint8_t* buffer) {
+    syscall(19, (uint32_t)buffer, 0, 0);
+}
+
+void cmd_badapple() {
+    char filename[8];
+    int part_index = 0;
+    bool is_running = true;
+
+    cmd_clear();
+
+    static uint8_t vga_buffer[VGA_WIDTH * VGA_HEIGHT * 2];
+    
+    for (int i = 0; i < VGA_WIDTH * VGA_HEIGHT; i++) {
+        vga_buffer[i * 2] = ' ';
+        vga_buffer[i * 2 + 1] = 0x00; // Hitam penuh
+    }
+
+    int fb_idx = 0;       
+    int line_count = 0;   
+    int col_counter = 0;  
+
+    while (is_running) {
+        filename[0] = 'b';
+        filename[1] = 'a';
+        filename[2] = '0' + (part_index / 100);
+        filename[3] = '0' + ((part_index / 10) % 10);
+        filename[4] = '0' + (part_index % 10);
+        filename[5] = '\0';
+
+        memset(fs_buffer, 0, BIG_BUFFER_SIZE);
+
+        struct EXT2DriverRequest req = {
+            .buf = fs_buffer,
+            .name = filename,
+            .name_len = 5,
+            .parent_inode = 1,
+            .buffer_size = BIG_BUFFER_SIZE - 1
+        };
+
+        int8_t ret = read_file(&req);
+        
+        if (ret != 0) {
+            puts("\nVideo stopped/ended at file: ", HEADER_COLOR);
+            puts(filename, HEADER_COLOR);
+            puts("\n", HEADER_COLOR);
+            break; 
+        }
+
+        char* content = (char*)fs_buffer;
+        int len = strlen(content); 
+
+        if (len == 0) {
+            puts("\n[DEBUG] Warning: File found but EMPTY: ", 0x0C);
+            puts(filename, 0x0C);
+            puts(". Check your inserter.\n", 0x0C);
+            part_index++;
+            continue; 
+        }
+
+        for (int i = 0; i < len; i++) {
+            char c = content[i];
+
+            if (c == '\r') continue;
+
+            if (c == '\n') {
+                while (col_counter < VGA_WIDTH) {
+                    if (fb_idx < VGA_WIDTH * VGA_HEIGHT) {
+                        vga_buffer[fb_idx * 2] = ' ';      
+                        vga_buffer[fb_idx * 2 + 1] = 0x00; 
+                        fb_idx++;
+                    }
+                    col_counter++;
+                }
+                
+                col_counter = 0;
+                line_count++;
+            
+            } else {
+                if (col_counter < VGA_WIDTH) {
+                    if (fb_idx < VGA_WIDTH * VGA_HEIGHT) {
+                        vga_buffer[fb_idx * 2] = c;
+                        
+                        if (c != ' ') 
+                            vga_buffer[fb_idx * 2 + 1] = 0x0F; 
+                        else 
+                            vga_buffer[fb_idx * 2 + 1] = 0x00; 
+                        
+                        fb_idx++;
+                    }
+                }
+                col_counter++;
+            }
+
+            if (line_count >= VGA_HEIGHT) {
+                syscall_framebuffer_write(vga_buffer);
+                
+                sleep_frames(1); 
+                
+                line_count = 0;
+                fb_idx = 0;
+                col_counter = 0;
+            }
+        }
+        
+        if (line_count > 0 || col_counter > 0) {
+            while (fb_idx < VGA_WIDTH * VGA_HEIGHT) {
+                vga_buffer[fb_idx * 2] = ' ';
+                vga_buffer[fb_idx * 2 + 1] = 0x00;
+                fb_idx++;
+            }
+            syscall_framebuffer_write(vga_buffer);
+            sleep_frames(1);
+            
+            line_count = 0;
+            fb_idx = 0;
+            col_counter = 0;
+        }
+
+        part_index++;
+    }
+
+    puts("Bad Apple ended.\n", HEADER_COLOR);
+}

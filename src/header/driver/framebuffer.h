@@ -58,4 +58,5 @@ void framebuffer_clear(void);
  */
 
 void framebuffer_puts_at(uint8_t row, uint8_t col, const char* str, uint8_t fg, uint8_t bg);
+void framebuffer_write_buffer(uint8_t *buffer);
 #endif

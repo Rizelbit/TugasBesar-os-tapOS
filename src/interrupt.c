@@ -281,6 +281,10 @@ void syscall_handler(struct InterruptFrame frame) {
         case 18: // Syscall Shutdown
             power_off();
             break;
+
+        case 19: // Syscall Direct Screen Write (Frame Buffer Update)
+            framebuffer_write_buffer((uint8_t*) frame.cpu.general.ebx);
+            break;
         
         default:
             break;

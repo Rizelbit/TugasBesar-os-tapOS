@@ -221,3 +221,10 @@ insert-files: inserter user-shell clock hello
 	
 	@echo Inserting Shell Script...
 	@$(OUTPUT_FOLDER)/inserter src/script.sh 1 $(OUTPUT_FOLDER)/$(DISK_NAME).bin
+
+	@echo Inserting Bad Apple parts...
+	@for f in src/ba*; do \
+		filename=$$(basename $$f); \
+		echo "Inserting $$filename..."; \
+		$(OUTPUT_FOLDER)/inserter $$f 1 $(OUTPUT_FOLDER)/$(DISK_NAME).bin; \
+	done
