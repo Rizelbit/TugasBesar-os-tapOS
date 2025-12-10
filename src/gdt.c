@@ -98,18 +98,18 @@ struct GlobalDescriptorTable global_descriptor_table = {
         // [5] - TSS (Selector 0x28)
         // Diinisialisasi dengan base 0, akan diisi oleh gdt_install_tss()
         [5] = {
-            .segment_low  = sizeof(struct TSSEntry),
+            .segment_low  = sizeof(struct TSSEntry) - 1,
             .base_low     = 0,
             .base_mid     = 0,
-            .type_bit     = 0x9, // 0b1001 = 32-bit TSS (Available)
-            .non_system   = 0,   // S bit = 0 (System segment)
-            .dpl          = 0,   // Ring 0
-            .present      = 1,   // P bit
-            .segment_high = (sizeof(struct TSSEntry) & (0xF << 16)) >> 16,
+            .type_bit     = 0x9,
+            .non_system   = 0,
+            .dpl          = 0,
+            .present      = 1,
+            .segment_high = (sizeof(struct TSSEntry) - 1) >> 16,
             .avl          = 0,
             .l            = 0,
-            .db           = 0,   // D/B bit
-            .granularity  = 0,   // G bit
+            .db           = 0,
+            .granularity  = 0,
             .base_high    = 0
         }
     }

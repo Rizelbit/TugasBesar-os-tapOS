@@ -45,6 +45,12 @@ static void scroll_screen(void) {
         last_line[i * 2 + 1] = 0x07;
     }
 
+    uint8_t *second_last_line = framebuffer + (FRAMEBUFFER_HEIGHT - 2) * line_size_bytes;
+    for (uint16_t i = 71; i < 80; i++) {
+        second_last_line[i * 2] = ' '; 
+        second_last_line[i * 2 + 1] = 0x07;
+    }
+
     // 3. Set kursor kembali ke baris terakhir
     k_row = FRAMEBUFFER_HEIGHT - 1;
     k_col = 0;
@@ -136,12 +142,11 @@ void kernel_setup(void) {
     load_ascii_wallpaper();
 
     // 2. Buat request untuk shell (Process Creation)
-    struct EXT2DriverRequest request = {
-        .buf            = (uint8_t*) 0, 
-        .name           = "shell",
-        .name_len       = 5,
-        .parent_inode   = 1, 
-        .buffer_size    = 0x100000,
+    char *argv[] = {"shell"};
+    struct ProcessCreateRequest request = {
+        .executable_path = "shell",
+        .argc            = 1,
+        .argv            = argv
     };
 
     // 3. Set TSS Kernel Stack
@@ -156,6 +161,7 @@ void kernel_setup(void) {
     }
 
     scheduler_init();
+    scheduler_switch_to_next_process();
 
     while (true);
 }

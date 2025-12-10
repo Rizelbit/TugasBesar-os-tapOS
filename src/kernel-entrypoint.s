@@ -95,49 +95,24 @@ set_tss_register:
 ; --- Implementasi yang hilang ---
 ;
 kernel_execute_user_program:
-    ; Asumsi stack saat pemanggilan:
-    ; [esp+4] -> virtual_addr (argumen pertama)
+    ; Stack layout: [RetAddr, VirtualAddr, UserStack]
+    mov ecx, [esp + 4] ; EIP (Virtual Addr)
+    mov edx, [esp + 8] ; ESP (User Stack)
 
-    ; 1. Set data segments ke GDT_USER_DATA_SELECTOR (0x20) + 3 (RPL 3)
-    mov ax, 0x20 | 0x3
+    mov ax, 0x23
     mov ds, ax
     mov es, ax
     mov fs, ax
     mov gs, ax
   
-    ; 2. Siapkan stack untuk iret
-    ; [esp] -> eip
-    ; [esp+4] -> cs
-    ; [esp+8] -> eflags
-    ; [esp+12] -> esp_user
-    ; [esp+16] -> ss_user
-    
-    mov ecx, [esp+4] ; Simpan virtual_addr (calon eip)
-    
-    ; Dorong SS user (0x20 | 0x3)
-    mov eax, 0x20 | 0x3
-    push eax 
-    
-    ; --- PERUBAHAN DI SINI ---
-    ; Dorong ESP user. 
-    ; Ganti dari 0x400000 - 4 menjadi 0xC0000000 - 4
-    ; Ini sesuai dengan layout memori User Space yang berakhir di 0xC0000000
-    mov eax, 0xC0000000 - 4 
-    push eax
-    ; -------------------------
-    
-    ; Dorong EFLAGS (Nyalakan interrupt)
+    mov eax, 0x23
+    push eax       ; SS
+    push edx       ; ESP (User)
     pushf
     pop eax
-    or eax, 0x200 ; Set IF (Interrupt Flag)
-    push eax
-    
-    ; Dorong CS user (0x18 | 0x3)
-    mov eax, 0x18 | 0x3
-    push eax
-    
-    ; Dorong EIP user (virtual_addr)
-    push ecx 
- 
-    ; Lompat ke Ring 3
+    or eax, 0x200 
+    push eax       ; EFLAGS
+    mov eax, 0x1B
+    push eax       ; CS
+    push ecx       ; EIP
     iret

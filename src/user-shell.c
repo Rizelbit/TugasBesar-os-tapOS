@@ -1,6 +1,7 @@
 #include <stdint.h>
 #include "header/filesystem/ext2.h"
 #include "header/driver/disk.h"
+#include "header/stdlib/string.h"
 
 #define CMD_BUFFER_SIZE 256
 #define MAX_ARGS 16
@@ -8,6 +9,30 @@
 #define DEFAULT_COLOR 0x0F // Putih
 #define ERROR_COLOR 0x0C // Merah
 #define DIR_COLOR 0x0B // Cyan
+#define MAX_PATH_DIRS 8
+
+struct ProcessCreateRequest {
+    const char* executable_path;
+    uint32_t argc;
+    char** argv;
+} __attribute__((packed));
+
+struct ProcessInfo {
+    uint32_t pid;
+    char name[32];
+    uint32_t state;
+};
+
+char cmd_buffer[CMD_BUFFER_SIZE];
+char* argv[MAX_ARGS];
+int argc;
+uint32_t current_inode = 1; 
+char path_dirs[MAX_PATH_DIRS][64]; 
+int path_count = 0;
+
+void puts(const char* str, uint8_t color);
+int32_t syscall_exec(struct ProcessCreateRequest* req);
+void exec_program(char* prog_name, int p_argc, char* p_argv[]);
 
 /**
  * @brief Wrapper C untuk memanggil interrupt syscall 0x30
@@ -21,6 +46,85 @@ void syscall(uint32_t eax, uint32_t ebx, uint32_t ecx, uint32_t edx) {
     
     // Panggil interrupt
     __asm__ volatile("int $0x30");
+}
+
+int32_t syscall_exec(struct ProcessCreateRequest* req) {
+    int32_t ret = -1;
+    syscall(11, (uint32_t)req, (uint32_t)&ret, 0);
+    return ret;
+}
+
+void syscall_kill(uint32_t pid) {
+    bool ret;
+    syscall(13, pid, (uint32_t)&ret, 0);
+    if (ret) puts("Process killed.\n", DEFAULT_COLOR);
+    else puts("Failed to kill process.\n", ERROR_COLOR);
+}
+
+void syscall_wait(uint32_t pid) {
+    syscall(16, pid, 0, 0);
+}
+
+void syscall_ps(struct ProcessInfo* buffer, uint32_t max_count) {
+    syscall(12, (uint32_t)buffer, max_count, 0);
+}
+
+void syscall_clear() {
+    syscall(9, 0, 0, 0);
+}
+
+void init_path() {
+    strcpy(path_dirs[0], "/");
+    path_count = 1;
+}
+
+// Update fungsi exec untuk mencari di PATH
+void exec_program(char* prog_name, int p_argc, char* p_argv[]) {
+    struct ProcessCreateRequest req;
+    req.argc = p_argc;
+    req.argv = p_argv;
+
+    int32_t ret = -1;
+    
+    // 1. Coba path langsung (misal user ketik "/clock")
+    req.executable_path = prog_name;
+    ret = syscall_exec(&req);
+    
+    if (ret > 0) {
+        syscall_wait(ret);
+        return; 
+    }
+
+    // 2. Jika tidak ada slash, cari di PATH (misal user ketik "clock")
+    bool has_slash = false;
+    for(size_t i=0; i<strlen(prog_name); i++) {
+        if(prog_name[i] == '/') has_slash = true;
+    }
+
+    if (!has_slash) {
+        char tmp_path[128];
+        for (int i = 0; i < path_count; i++) {
+            memset(tmp_path, 0, 128);
+            strcpy(tmp_path, path_dirs[i]);
+            
+            if (path_dirs[i][strlen(path_dirs[i])-1] != '/') 
+                strcat(tmp_path, "/");
+            
+            strcat(tmp_path, prog_name);
+            
+            req.executable_path = tmp_path;
+            ret = syscall_exec(&req);
+            
+            if (ret > 0) {
+                syscall_wait(ret);
+                return;
+            }
+        }
+    }
+    
+    puts("Command not found: ", ERROR_COLOR);
+    puts(prog_name, ERROR_COLOR);
+    puts("\n", ERROR_COLOR);
 }
 
 /** @brief Syscall 6: Mencetak string ke layar */
@@ -75,18 +179,6 @@ uint32_t find_inode(struct EXT2DriverRequest* req) {
     return inode_num;
 }
 
-/** @brief Syscall 9: Membersihkan layar (Clear Screen) */
-void syscall_clear() {
-    syscall(9, 0, 0, 0);
-}
-
-// State Shell
-char cmd_buffer[CMD_BUFFER_SIZE];
-char* argv[MAX_ARGS];
-int argc;
-// Inode direktori saat ini. Dimulai dari 1 (root).
-uint32_t current_inode = 1; 
-
 // Deklarasi fungsi command
 void cmd_ls();
 void cmd_cat(char* filename);
@@ -98,6 +190,7 @@ void cmd_mv(char* src, char* dst);
 void cmd_find(char* filename);
 void cmd_grep(char* pattern, char* filename);
 void cmd_clear();
+void cmd_ps();
 
 int copy_recursive(uint32_t src_inode, uint32_t dst_parent_inode, char* dst_name);
 void find_recursive(uint32_t current_inode, char* current_path, char* target_name);
@@ -167,7 +260,6 @@ void eval_command() {
         if (argc >= 2) cmd_rm(argv[1]);
         else puts("Usage: rm <file>\n", ERROR_COLOR);
     }
-    // --- IMPLEMENTASI BARU ---
     else if (!strcmp(argv[0], "cp")) {
         if (argc >= 3) cmd_cp(argv[1], argv[2]);
         else puts("Usage: cp <src> <dst>\n", ERROR_COLOR);
@@ -187,6 +279,36 @@ void eval_command() {
     else if (!strcmp(argv[0], "clear")) {
         cmd_clear();
     }
+    else if (!strcmp(argv[0], "ps")) {
+        cmd_ps();
+    }
+    else if (!strcmp(argv[0], "clock")) {
+        char* clock_argv[] = {"clock"};
+        struct ProcessCreateRequest req = {
+            .executable_path = "clock",
+            .argc = 1,
+            .argv = clock_argv
+        };
+        int32_t pid = syscall_exec(&req);
+        if (pid > 0) puts("Clock started.\n", DEFAULT_COLOR);
+        else puts("Failed to start clock.\n", ERROR_COLOR);
+    }
+    else if (!strcmp(argv[0], "kill")) {
+        if (argc >= 2) {
+            // Konversi string pid ke int (implementasi atoi sederhana)
+            uint32_t pid = 0;
+            char* s = argv[1];
+            while(*s) { pid = pid*10 + (*s - '0'); s++; }
+            syscall_kill(pid);
+        }
+    }
+    else if (!strcmp(argv[0], "exec")) {
+        if (argc >= 2) {
+             exec_program(argv[1], argc - 1, &argv[1]);
+        } else {
+            puts("Usage: exec <program> [args...]\n", ERROR_COLOR);
+        }
+    }
     else {
         puts("Unknown command: ", ERROR_COLOR);
         puts(argv[0], ERROR_COLOR);
@@ -205,7 +327,7 @@ int main(void) {
         parse_command();
         eval_command();
     }
-    return 0; // Tidak akan pernah tercapai
+    return 0;
 }
 
 // --- Implementasi Perintah ---
@@ -746,5 +868,55 @@ void cmd_clear() {
         puts("\n", DEFAULT_COLOR);
     } else {
         puts("Wallpaper not found.\n", ERROR_COLOR);
+    }
+}
+
+/** @brief Implementasi 'ps' */
+void cmd_ps() {
+    struct ProcessInfo procs[16]; // Buffer untuk 16 proses
+    memset(procs, 0, sizeof(procs));
+
+    syscall_ps(procs, 16);
+
+    puts("PID  | State      | Name\n", DEFAULT_COLOR);
+    puts("----------------------------\n", DEFAULT_COLOR);
+
+    for (int i = 0; i < 16; i++) {
+        if (procs[i].pid == 0) break; // Terminator
+
+        // Cetak PID (manual itoa sederhana karena tidak ada printf)
+        char pid_str[16];
+        int temp = procs[i].pid;
+        int idx = 0;
+        if (temp == 0) pid_str[idx++] = '0';
+        while (temp > 0) {
+            pid_str[idx++] = (temp % 10) + '0';
+            temp /= 10;
+        }
+        // Reverse string PID
+        for(int j=0; j<idx/2; j++) {
+            char t = pid_str[j];
+            pid_str[j] = pid_str[idx-1-j];
+            pid_str[idx-1-j] = t;
+        }
+        pid_str[idx] = '\0';
+        
+        puts(pid_str, DEFAULT_COLOR);
+        
+        // Spasi alignment sederhana
+        if (procs[i].pid < 10) puts("    | ", DEFAULT_COLOR);
+        else puts("   | ", DEFAULT_COLOR);
+
+        // Cetak State
+        switch(procs[i].state) {
+            case 0: puts("READY      | ", DEFAULT_COLOR); break;
+            case 1: puts("RUNNING    | ", 0x0A); break; // Hijau
+            case 2: puts("BLOCKED    | ", ERROR_COLOR); break;
+            default: puts("UNKNOWN    | ", ERROR_COLOR); break;
+        }
+
+        // Cetak Nama
+        puts(procs[i].name, DEFAULT_COLOR);
+        puts("\n", DEFAULT_COLOR);
     }
 }

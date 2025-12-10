@@ -17,6 +17,12 @@
 #define CPU_EFLAGS_BASE_FLAG               0x2
 #define CPU_EFLAGS_FLAG_INTERRUPT_ENABLE   0x200
 
+struct ProcessCreateRequest {
+    const char* executable_path; // Path file executable
+    uint32_t argc;               // Jumlah argumen
+    char** argv;                 // Array string argumen
+} __attribute__((packed));
+
 typedef enum PROCESS_STATE {
     PROCESS_STATE_READY,
     PROCESS_STATE_RUNNING,
@@ -66,6 +72,18 @@ extern struct ProcessControlBlock _process_list[PROCESS_COUNT_MAX];
 
 extern uint8_t process_kernel_stacks[PROCESS_COUNT_MAX][KERNEL_PROCESS_STACK_SIZE];
 
-int32_t process_create_user_process(struct EXT2DriverRequest request);
+int32_t process_create_user_process(struct ProcessCreateRequest request);
+
+/**
+ * Menghancurkan process berdasarkan PID.
+ * @return true jika sukses, false jika process tidak ditemukan
+ */
+bool process_destroy(uint32_t pid);
+
+/**
+ * Mengambil process control block berdasarkan PID.
+ * @return Pointer to PCB, NULL if not found
+ */
+struct ProcessControlBlock* process_get(uint32_t pid);
 
 #endif
