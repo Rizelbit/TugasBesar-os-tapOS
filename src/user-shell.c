@@ -700,6 +700,7 @@ void cmd_help() {
     puts("\nSpecial:\n", DIR_COLOR);
     puts("  badapple, donut - Play animation\n", OUTPUT_COLOR);
     puts("  music           - Play Imperial March\n", OUTPUT_COLOR);
+    puts("  exec game       - Play 'Tebak Angka' Game\n", OUTPUT_COLOR);
     puts("\n", OUTPUT_COLOR);
 }
 
