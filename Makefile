@@ -154,9 +154,9 @@ iso: kernel
 
 # Membuat disk image 4MB (jika belum ada)
 disk:
-	@test -f $(OUTPUT_FOLDER)/$(DISK_NAME).bin || \
-		(qemu-img create -f raw $(OUTPUT_FOLDER)/$(DISK_NAME).bin 4M && \
-		echo "Disk image created: $(OUTPUT_FOLDER)/$(DISK_NAME).bin")
+    @test -f $(OUTPUT_FOLDER)/$(DISK_NAME).bin || \
+        (qemu-img create -f raw $(OUTPUT_FOLDER)/$(DISK_NAME).bin 16M && \
+        echo "Disk image created: $(OUTPUT_FOLDER)/$(DISK_NAME).bin")
 
 # --- TARGET BARU UNTUK USER MODE ---
 
@@ -202,7 +202,7 @@ hello: $(SOURCE_FOLDER)/crt0.s $(SOURCE_FOLDER)/external/hello.c $(SOURCE_FOLDER
 insert-files: inserter user-shell clock hello
 	@echo Resetting disk image...
 	@rm -f $(OUTPUT_FOLDER)/$(DISK_NAME).bin
-	@qemu-img create -f raw $(OUTPUT_FOLDER)/$(DISK_NAME).bin 4M
+	@qemu-img create -f raw $(OUTPUT_FOLDER)/$(DISK_NAME).bin 16M
 	
 	@echo Inserting shell into root directory...
 	@$(OUTPUT_FOLDER)/inserter $(OUTPUT_FOLDER)/shell 1 $(OUTPUT_FOLDER)/$(DISK_NAME).bin
