@@ -45,3 +45,8 @@ void framebuffer_puts_at(uint8_t row, uint8_t col, const char* str, uint8_t fg, 
         i++;
     }
 }
+
+void framebuffer_write_buffer(uint8_t *buffer) {
+    uint8_t *framebuffer = (uint8_t*) FRAMEBUFFER_MEMORY_OFFSET;
+    memcpy(framebuffer, buffer, 80 * 25 * 2);
+}

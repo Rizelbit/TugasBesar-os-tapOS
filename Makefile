@@ -154,9 +154,9 @@ iso: kernel
 
 # Membuat disk image 4MB (jika belum ada)
 disk:
-	@test -f $(OUTPUT_FOLDER)/$(DISK_NAME).bin || \
-		(qemu-img create -f raw $(OUTPUT_FOLDER)/$(DISK_NAME).bin 4M && \
-		echo "Disk image created: $(OUTPUT_FOLDER)/$(DISK_NAME).bin")
+    @test -f $(OUTPUT_FOLDER)/$(DISK_NAME).bin || \
+        (qemu-img create -f raw $(OUTPUT_FOLDER)/$(DISK_NAME).bin 16M && \
+        echo "Disk image created: $(OUTPUT_FOLDER)/$(DISK_NAME).bin")
 
 # --- TARGET BARU UNTUK USER MODE ---
 
@@ -216,7 +216,7 @@ game: $(SOURCE_FOLDER)/crt0.s $(SOURCE_FOLDER)/game.c $(SOURCE_FOLDER)/user-link
 insert-files: inserter user-shell clock hello donut game
 	@echo Resetting disk image...
 	@rm -f $(OUTPUT_FOLDER)/$(DISK_NAME).bin
-	@qemu-img create -f raw $(OUTPUT_FOLDER)/$(DISK_NAME).bin 4M
+	@qemu-img create -f raw $(OUTPUT_FOLDER)/$(DISK_NAME).bin 16M
 	
 	@echo Inserting shell into root directory...
 	@$(OUTPUT_FOLDER)/inserter $(OUTPUT_FOLDER)/shell 1 $(OUTPUT_FOLDER)/$(DISK_NAME).bin
@@ -239,5 +239,12 @@ insert-files: inserter user-shell clock hello donut game
 	@echo Inserting Shell Script...
 	@$(OUTPUT_FOLDER)/inserter src/script.sh 1 $(OUTPUT_FOLDER)/$(DISK_NAME).bin
 
+	@echo Inserting Bad Apple parts...
+	@for f in src/ba*; do \
+		filename=$$(basename $$f); \
+		echo "Inserting $$filename..."; \
+		$(OUTPUT_FOLDER)/inserter $$f 1 $(OUTPUT_FOLDER)/$(DISK_NAME).bin; \
+	done
+  
 	@echo Inserting Game Tebak Angka...
 	@$(OUTPUT_FOLDER)/inserter $(OUTPUT_FOLDER)/game 1 $(OUTPUT_FOLDER)/$(DISK_NAME).bin
