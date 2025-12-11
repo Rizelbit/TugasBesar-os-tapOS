@@ -866,12 +866,47 @@ void cmd_cat(char* filename) {
 }
 
 void cmd_cd(char* dirname) {
-    // Handle '..' simple navigation
+    // Handle '..' : go to parent directory (stay at root if already there)
     if (!strcmp(dirname, "..")) {
-         // Because we don't track parent tree in shell, return to root
-         current_inode = 1;
-         strcpy(current_path_str, "/");
-         return;
+        if (current_inode == 1) return; // already at root
+
+        uint32_t parent_inode = find_inode(&(struct EXT2DriverRequest){
+            .parent_inode = current_inode,
+            .name = "..",
+            .name_len = 2
+        });
+
+        if (parent_inode == 0) {
+            // Fallback: if lookup failed, do not change state
+            puts("cd: failed to find parent\n", ERROR_COLOR);
+            return;
+        }
+
+        current_inode = parent_inode;
+
+        // Trim last component from current_path_str
+        size_t len = strlen(current_path_str);
+        if (len > 1) {
+            // Remove trailing slash if any (except root)
+            if (current_path_str[len - 1] == '/' && len > 1) {
+                current_path_str[len - 1] = '\0';
+                len--;
+            }
+
+            // Find last '/'
+            while (len > 0 && current_path_str[len - 1] != '/') {
+                len--;
+            }
+
+            if (len == 0) {
+                strcpy(current_path_str, "/");
+            } else if (len == 1) {
+                current_path_str[1] = '\0';
+            } else {
+                current_path_str[len - 1] = '\0'; // keep trailing slash trimmed
+            }
+        }
+        return;
     }
     // Handle '.'
     if (!strcmp(dirname, ".")) return;

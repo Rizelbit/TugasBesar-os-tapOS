@@ -1,5 +1,8 @@
 #include "header/driver/cmos.h"
 #include "header/cpu/portio.h"
+#include <stdbool.h>
+
+#define TIMEZONE_OFFSET_HOURS 7  // WIB (UTC+7)
 
 #define CMOS_ADDRESS 0x70
 #define CMOS_DATA    0x71
@@ -12,6 +15,57 @@ int get_update_in_progress_flag() {
 uint8_t get_rtc_register(int reg) {
     out(CMOS_ADDRESS, reg);
     return in(CMOS_DATA);
+}
+
+static bool is_leap_year(uint16_t year) {
+    return (year % 400 == 0) || ((year % 4 == 0) && (year % 100 != 0));
+}
+
+static uint8_t days_in_month(uint8_t month, uint16_t year) {
+    switch (month) {
+        case 1: case 3: case 5: case 7: case 8: case 10: case 12:
+            return 31;
+        case 4: case 6: case 9: case 11:
+            return 30;
+        case 2:
+            return is_leap_year(year) ? 29 : 28;
+        default:
+            return 30;
+    }
+}
+
+static void adjust_timezone(struct CMOSMessage *time_out, int8_t offset_hours) {
+    int16_t hour = (int16_t) time_out->hour + offset_hours;
+
+    while (hour >= 24) {
+        hour -= 24;
+        time_out->day++;
+        if (time_out->day > days_in_month(time_out->month, time_out->year)) {
+            time_out->day = 1;
+            time_out->month++;
+            if (time_out->month > 12) {
+                time_out->month = 1;
+                time_out->year++;
+            }
+        }
+    }
+
+    while (hour < 0) {
+        hour += 24;
+        if (time_out->day == 1) {
+            if (time_out->month == 1) {
+                time_out->month = 12;
+                time_out->year--;
+            } else {
+                time_out->month--;
+            }
+            time_out->day = days_in_month(time_out->month, time_out->year);
+        } else {
+            time_out->day--;
+        }
+    }
+
+    time_out->hour = (uint8_t) hour;
 }
 
 void cmos_read(struct CMOSMessage *time_out) {
@@ -66,4 +120,6 @@ void cmos_read(struct CMOSMessage *time_out) {
     }
 
     time_out->year += 2000;
+
+    adjust_timezone(time_out, TIMEZONE_OFFSET_HOURS);
 }
