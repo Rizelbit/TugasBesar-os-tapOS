@@ -76,6 +76,12 @@ int main(int argc, char *argv[]) {
     while (guess != target) {
         puts("Tebakanmu: ", 0x09); 
         get_input(buffer, 10);
+
+        if (buffer[0] == 'q' && buffer[1] == '\0') {
+        puts("\nKeluar dari permainan...\n", 0x0C);
+        return 0;   
+        }
+        
         guess = atoi(buffer);
         attempts++;
 
