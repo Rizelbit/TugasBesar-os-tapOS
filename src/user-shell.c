@@ -747,7 +747,7 @@ void cmd_badapple() {
 void cmd_sh(char* filename) {
     uint8_t script_buffer[BLOCK_SIZE * 16]; 
     struct EXT2DriverRequest req = {
-        .buf = fs_buffer,
+        .buf = script_buffer,
         .name = filename,
         .name_len = strlen(filename),
         .parent_inode = current_inode,
@@ -775,6 +775,11 @@ void cmd_sh(char* filename) {
                 memcpy(cmd_buffer, &script_content[line_start], line_len);
                 cmd_buffer[line_len] = '\0';
 
+                int l = strlen(cmd_buffer);
+                if (l > 0 && cmd_buffer[l-1] == '\r') {
+                    cmd_buffer[l-1] = '\0';
+                }
+
                 puts("+ ", 0x08); 
                 puts(cmd_buffer, 0x08);
                 puts("\n", 0x08);
@@ -786,6 +791,7 @@ void cmd_sh(char* filename) {
         }
     }
 }
+
 
 void cmd_ls() {
     uint8_t dir_buffer[BLOCK_SIZE * 4]; 

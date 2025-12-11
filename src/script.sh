@@ -1,10 +1,16 @@
-mkdir workspace
-cd workspace
-cp /intro.txt data.txt
+mkdir folderA
 ls
-mv data.txt rahasia.txt
+cd folderA
+mkdir inner
 ls
-rm rahasia.txt
+cd inner
+cp /intro.txt copy.txt
+ls
+mv copy.txt renamed.txt
+ls
+rm renamed.txt
 cd ..
-rm workspace
+ls
+cd ..
+rm folderA
 ls
