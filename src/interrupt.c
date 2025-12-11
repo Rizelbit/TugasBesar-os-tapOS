@@ -284,6 +284,7 @@ void syscall_handler(struct InterruptFrame frame) {
 
         case 19: // Syscall Direct Screen Write (Frame Buffer Update)
             framebuffer_write_buffer((uint8_t*) frame.cpu.general.ebx);
+            break;
         
         case 20: // Syscall Tone (BARU)
             speaker_tone(

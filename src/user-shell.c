@@ -42,6 +42,10 @@
 #define NOTE_B5  988  // Ref B4
 #define NOTE_C6  1046 // Ref C5
 
+#define BIG_BUFFER_SIZE (256 * 1024)
+#define VGA_WIDTH 80
+#define VGA_HEIGHT 25
+
 uint8_t fs_buffer[BLOCK_SIZE * 16];
 uint8_t dir_list_buf[BLOCK_SIZE * 4];
 
@@ -700,51 +704,9 @@ void cmd_help() {
     puts("\nSpecial:\n", DIR_COLOR);
     puts("  badapple, donut - Play animation\n", OUTPUT_COLOR);
     puts("  music           - Play Imperial March\n", OUTPUT_COLOR);
-    puts("  exec game       - Play 'Tebak Angka' Game\n", OUTPUT_COLOR);
     puts("\n", OUTPUT_COLOR);
 }
 
-void cmd_badapple() {
-    cmd_clear();
-    char frame[25 * 80];
-    int offset = 0;
-    
-    // Play loop (about 300 frames)
-    for (int f = 0; f < 300; f++) {
-        // Clear buffer manual
-        for (int i = 0; i < 25 * 80; i++) {
-            frame[i] = ' ';
-        }
-        
-        // Render Wave
-        for (int x = 0; x < 80; x++) {
-            int y1 = 12 + ( (x + offset) % 20 < 10 ? 4 : -4 );
-            int y2 = 12 + ( (x + offset + 5) % 16 < 8 ? 2 : -2 );
-            
-            if (y1 >= 0 && y1 < 25) {
-                frame[y1 * 80 + x] = '#';
-            }
-            if (y2 >= 0 && y2 < 25) {
-                frame[y2 * 80 + x] = '*';
-            }
-        }
-
-        syscall_clear(); 
-        // Print per baris (frame buffer size 80 char)
-        for (int r = 0; r < 25; r++) {
-            char line[81];
-            memcpy(line, &frame[r*80], 80);
-            line[80] = '\0';
-            puts(line, 0x0F); 
-        }
-
-        // Delay loop
-        for(volatile int d = 0; d < 200000; d++); 
-        offset++;
-    }
-    cmd_clear();
-    puts("Animation Finished.\n", HEADER_COLOR);
-}
 void cmd_sh(char* filename) {
     uint8_t script_buffer[BLOCK_SIZE * 16]; 
     struct EXT2DriverRequest req = {
