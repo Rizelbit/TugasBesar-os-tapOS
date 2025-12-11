@@ -1310,7 +1310,7 @@ void cmd_shutdown() {
 }
 
 void sleep_frames(uint32_t count) {
-    for (uint32_t i = 0; i < count * 6000000; i++) {
+    for (uint32_t i = 0; i < count * 3700000; i++) {
         __asm__ volatile("nop");
     }
 }
