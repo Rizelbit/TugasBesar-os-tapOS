@@ -346,7 +346,7 @@ void find_recursive(uint32_t current_inode, char* current_path, char* target_nam
 const char* BUILTIN_CMDS[] = {
     "ls", "cd", "cat", "mkdir", "rm", "cp", "mv", "find", "grep",
     "clear", "ps", "clock", "kill", "exec", "export", "shutdown", 
-    "help", "badapple", "sh"
+    "help", "badapple", "sh", "music", "game"
 };
 
 const int BUILTIN_COUNT = 19;
@@ -700,6 +700,7 @@ void cmd_help() {
     puts("\nSpecial:\n", DIR_COLOR);
     puts("  badapple, donut - Play animation\n", OUTPUT_COLOR);
     puts("  music           - Play Imperial March\n", OUTPUT_COLOR);
+    puts("  exec game       - Play 'Tebak Angka' Game\n", OUTPUT_COLOR);
     puts("\n", OUTPUT_COLOR);
 }
 
