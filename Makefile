@@ -198,8 +198,22 @@ hello: $(SOURCE_FOLDER)/crt0.s $(SOURCE_FOLDER)/external/hello.c $(SOURCE_FOLDER
 		crt0.o hello.o -o $(OUTPUT_FOLDER)/hello
 	@rm -f *.o
 
+donut: $(SOURCE_FOLDER)/crt0.s $(SOURCE_FOLDER)/donut.c $(SOURCE_FOLDER)/user-linker.ld
+	@$(ASM) $(AFLAGS) $(SOURCE_FOLDER)/crt0.s -o crt0.o
+	@$(CC) $(CFLAGS) -fno-pie $(SOURCE_FOLDER)/donut.c -o donut.o
+	@$(LIN) -T $(SOURCE_FOLDER)/user-linker.ld -melf_i386 --oformat=binary \
+		crt0.o donut.o -o $(OUTPUT_FOLDER)/donut
+	@rm -f *.o
+
+game: $(SOURCE_FOLDER)/crt0.s $(SOURCE_FOLDER)/game.c $(SOURCE_FOLDER)/user-linker.ld
+	@$(ASM) $(AFLAGS) $(SOURCE_FOLDER)/crt0.s -o crt0.o
+	@$(CC) $(CFLAGS) -fno-pie $(SOURCE_FOLDER)/game.c -o game.o
+	@$(LIN) -T $(SOURCE_FOLDER)/user-linker.ld -melf_i386 --oformat=binary \
+		crt0.o game.o -o $(OUTPUT_FOLDER)/game
+	@rm -f *.o
+
 # Target bantu untuk memasukkan 'shell' ke 'storage.bin'
-insert-files: inserter user-shell clock hello
+insert-files: inserter user-shell clock hello donut game
 	@echo Resetting disk image...
 	@rm -f $(OUTPUT_FOLDER)/$(DISK_NAME).bin
 	@qemu-img create -f raw $(OUTPUT_FOLDER)/$(DISK_NAME).bin 16M
@@ -218,6 +232,9 @@ insert-files: inserter user-shell clock hello
 	
 	@echo Inserting wallpaper.txt file into root directory...
 	@$(OUTPUT_FOLDER)/inserter src/wallpaper.txt 1 $(OUTPUT_FOLDER)/$(DISK_NAME).bin
+
+	@echo Inserting donut program...
+	@$(OUTPUT_FOLDER)/inserter $(OUTPUT_FOLDER)/donut 1 $(OUTPUT_FOLDER)/$(DISK_NAME).bin
 	
 	@echo Inserting Shell Script...
 	@$(OUTPUT_FOLDER)/inserter src/script.sh 1 $(OUTPUT_FOLDER)/$(DISK_NAME).bin
@@ -228,3 +245,6 @@ insert-files: inserter user-shell clock hello
 		echo "Inserting $$filename..."; \
 		$(OUTPUT_FOLDER)/inserter $$f 1 $(OUTPUT_FOLDER)/$(DISK_NAME).bin; \
 	done
+  
+	@echo Inserting Game Tebak Angka...
+	@$(OUTPUT_FOLDER)/inserter $(OUTPUT_FOLDER)/game 1 $(OUTPUT_FOLDER)/$(DISK_NAME).bin

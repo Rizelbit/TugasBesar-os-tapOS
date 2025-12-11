@@ -27,3 +27,15 @@ void speaker_beep() {
     for (volatile int i = 0; i < 5000000; i++); 
     speaker_nosound();
 }
+
+void speaker_tone(uint32_t frequency, uint32_t duration) {
+    if (frequency > 0) {
+        speaker_play_sound(frequency);
+    }
+    
+    for (volatile uint32_t i = 0; i < duration * 200000; i++); 
+    
+    if (frequency > 0) {
+        speaker_nosound();
+    }
+}

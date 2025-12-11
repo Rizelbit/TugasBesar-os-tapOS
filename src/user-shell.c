@@ -15,12 +15,34 @@
 #define HEADER_COLOR 0x0E // Kuning
 #define MAX_PATH_DIRS 8
 #define PATH_CONFIG_FILE "path.cfg"
-#define VGA_WIDTH 80
-#define VGA_HEIGHT 25
-#define BIG_BUFFER_SIZE (256 * 1024)
-#define FRAME_HEIGHT 25
 
-uint8_t fs_buffer[BIG_BUFFER_SIZE];
+#define NOTE_C4  262  // Ref C3
+#define NOTE_CS4 278  // Ref C3sus
+#define NOTE_D4  294  // Ref D3
+#define NOTE_DS4 312  // Ref D3sus
+#define NOTE_E4  330  // Ref E3
+#define NOTE_F4  350  // Ref F3
+#define NOTE_FS4 370  // Ref F3sus
+#define NOTE_G4  392  // Ref G3
+#define NOTE_GS4 416  // Ref G3sus
+#define NOTE_A4  440  // Ref A3
+#define NOTE_AS4 466  // Ref A3sus
+#define NOTE_B4  494  // Ref B3
+#define NOTE_C5  524  // Ref C4
+#define NOTE_CS5 554  // Ref C4sus
+#define NOTE_D5  588  // Ref D4
+#define NOTE_DS5 622  // Ref D4sus
+#define NOTE_E5  660  // Ref E4
+#define NOTE_F5  698  // Ref F4
+#define NOTE_FS5 740  // Ref F4sus
+#define NOTE_G5  784  // Ref G4
+#define NOTE_GS5 830  // Ref G4sus
+#define NOTE_A5  880  // Ref A4
+#define NOTE_AS5 932  // Ref A4sus
+#define NOTE_B5  988  // Ref B4
+#define NOTE_C6  1046 // Ref C5
+
+uint8_t fs_buffer[BLOCK_SIZE * 16];
 uint8_t dir_list_buf[BLOCK_SIZE * 4];
 
 struct ProcessCreateRequest {
@@ -92,6 +114,10 @@ void syscall_ps(struct ProcessInfo* buffer, uint32_t max_count) {
 
 void syscall_clear() {
     syscall(9, 0, 0, 0);
+}
+
+void syscall_tone(uint32_t freq, uint32_t duration) {
+    syscall(20, freq, duration, 0);
 }
 
 void init_path() {
@@ -311,6 +337,7 @@ void cmd_shutdown();
 void cmd_help();
 void cmd_badapple();
 void cmd_sh(char* filename);
+void cmd_music();
 void print_logo();
 
 int copy_recursive(uint32_t src_inode, uint32_t dst_parent_inode, char* dst_name);
@@ -319,7 +346,7 @@ void find_recursive(uint32_t current_inode, char* current_path, char* target_nam
 const char* BUILTIN_CMDS[] = {
     "ls", "cd", "cat", "mkdir", "rm", "cp", "mv", "find", "grep",
     "clear", "ps", "clock", "kill", "exec", "export", "shutdown", 
-    "help", "badapple", "sh"
+    "help", "badapple", "sh", "music", "game"
 };
 
 const int BUILTIN_COUNT = 19;
@@ -560,12 +587,27 @@ void eval_command() {
             puts("Usage: exec <program> [args...]\n", ERROR_COLOR);
         }
     }
-    // --- FITUR BARU ---
     else if (!strcmp(argv[0], "help")) {
         cmd_help();
     }
     else if (!strcmp(argv[0], "badapple")) {
         cmd_badapple();
+    }
+    else if (!strcmp(argv[0], "donut")) {
+        char* donut_argv[] = {"donut"};
+        struct ProcessCreateRequest req = {
+            .executable_path = "donut",
+            .argc = 1,
+            .argv = donut_argv
+        };
+        int32_t pid = syscall_exec(&req);
+        
+        if (pid > 0) {
+            syscall_wait(pid);
+            print_logo();
+        } else {
+            puts("Failed to start donut.\n", ERROR_COLOR);
+        }
     }
     else if (!strcmp(argv[0], "sh")) {
         if (argc >= 2) {
@@ -576,6 +618,9 @@ void eval_command() {
     }
     else if (!strcmp(argv[0], "export")) {
         cmd_export();
+    }
+    else if (!strcmp(argv[0], "music")) {
+        cmd_music();
     }
     else if (!strcmp(argv[0], "shutdown")) {
         cmd_shutdown();
@@ -629,8 +674,6 @@ int main(void) {
     return 0;
 }
 
-// --- Implementasi Perintah ---
-
 // TASK C: HELP COMMAND
 void cmd_help() {
     puts("\n--- Available Commands ---\n", HEADER_COLOR);
@@ -655,15 +698,57 @@ void cmd_help() {
     puts("  shutdown        - Turn off system\n", OUTPUT_COLOR);
     
     puts("\nSpecial:\n", DIR_COLOR);
-    puts("  badapple        - Play animation\n", OUTPUT_COLOR);
-    puts("  help            - Show this message\n", OUTPUT_COLOR);
+    puts("  badapple, donut - Play animation\n", OUTPUT_COLOR);
+    puts("  music           - Play Imperial March\n", OUTPUT_COLOR);
+    puts("  exec game       - Play 'Tebak Angka' Game\n", OUTPUT_COLOR);
     puts("\n", OUTPUT_COLOR);
 }
 
+void cmd_badapple() {
+    cmd_clear();
+    char frame[25 * 80];
+    int offset = 0;
+    
+    // Play loop (about 300 frames)
+    for (int f = 0; f < 300; f++) {
+        // Clear buffer manual
+        for (int i = 0; i < 25 * 80; i++) {
+            frame[i] = ' ';
+        }
+        
+        // Render Wave
+        for (int x = 0; x < 80; x++) {
+            int y1 = 12 + ( (x + offset) % 20 < 10 ? 4 : -4 );
+            int y2 = 12 + ( (x + offset + 5) % 16 < 8 ? 2 : -2 );
+            
+            if (y1 >= 0 && y1 < 25) {
+                frame[y1 * 80 + x] = '#';
+            }
+            if (y2 >= 0 && y2 < 25) {
+                frame[y2 * 80 + x] = '*';
+            }
+        }
+
+        syscall_clear(); 
+        // Print per baris (frame buffer size 80 char)
+        for (int r = 0; r < 25; r++) {
+            char line[81];
+            memcpy(line, &frame[r*80], 80);
+            line[80] = '\0';
+            puts(line, 0x0F); 
+        }
+
+        // Delay loop
+        for(volatile int d = 0; d < 200000; d++); 
+        offset++;
+    }
+    cmd_clear();
+    puts("Animation Finished.\n", HEADER_COLOR);
+}
 void cmd_sh(char* filename) {
     uint8_t script_buffer[BLOCK_SIZE * 16]; 
     struct EXT2DriverRequest req = {
-        .buf = fs_buffer,
+        .buf = script_buffer,
         .name = filename,
         .name_len = strlen(filename),
         .parent_inode = current_inode,
@@ -691,6 +776,11 @@ void cmd_sh(char* filename) {
                 memcpy(cmd_buffer, &script_content[line_start], line_len);
                 cmd_buffer[line_len] = '\0';
 
+                int l = strlen(cmd_buffer);
+                if (l > 0 && cmd_buffer[l-1] == '\r') {
+                    cmd_buffer[l-1] = '\0';
+                }
+
                 puts("+ ", 0x08); 
                 puts(cmd_buffer, 0x08);
                 puts("\n", 0x08);
@@ -702,6 +792,7 @@ void cmd_sh(char* filename) {
         }
     }
 }
+
 
 void cmd_ls() {
     uint8_t dir_buffer[BLOCK_SIZE * 4]; 
@@ -776,12 +867,47 @@ void cmd_cat(char* filename) {
 }
 
 void cmd_cd(char* dirname) {
-    // Handle '..' simple navigation
+    // Handle '..' : go to parent directory (stay at root if already there)
     if (!strcmp(dirname, "..")) {
-         // Because we don't track parent tree in shell, return to root
-         current_inode = 1;
-         strcpy(current_path_str, "/");
-         return;
+        if (current_inode == 1) return; // already at root
+
+        uint32_t parent_inode = find_inode(&(struct EXT2DriverRequest){
+            .parent_inode = current_inode,
+            .name = "..",
+            .name_len = 2
+        });
+
+        if (parent_inode == 0) {
+            // Fallback: if lookup failed, do not change state
+            puts("cd: failed to find parent\n", ERROR_COLOR);
+            return;
+        }
+
+        current_inode = parent_inode;
+
+        // Trim last component from current_path_str
+        size_t len = strlen(current_path_str);
+        if (len > 1) {
+            // Remove trailing slash if any (except root)
+            if (current_path_str[len - 1] == '/' && len > 1) {
+                current_path_str[len - 1] = '\0';
+                len--;
+            }
+
+            // Find last '/'
+            while (len > 0 && current_path_str[len - 1] != '/') {
+                len--;
+            }
+
+            if (len == 0) {
+                strcpy(current_path_str, "/");
+            } else if (len == 1) {
+                current_path_str[1] = '\0';
+            } else {
+                current_path_str[len - 1] = '\0'; // keep trailing slash trimmed
+            }
+        }
+        return;
     }
     // Handle '.'
     if (!strcmp(dirname, ".")) return;
@@ -1271,7 +1397,7 @@ void cmd_export() {
         
         save_persistent_path();
         puts("Path added and saved.\n", DIR_COLOR);
-    } 
+    }
     else if (strcmp(argv[1], "rm") == 0) {
         if (argc < 3) {
             puts("Usage: export rm <path>\n", ERROR_COLOR);
@@ -1304,9 +1430,82 @@ void cmd_export() {
     }
 }
 
-void cmd_shutdown() {
-    puts("System Shutdown...\n", 0x0C);
-    syscall(18, 0, 0, 0);
+void cmd_music() {
+    puts("Playing Imperial March...\n", 0x0E);
+
+    // Format: {Frekuensi, Durasi}
+    // Durasi di-scale dikit (x0.625) biar pas sama tempo OS
+    uint32_t song[][2] = {
+        // --- Intro ---
+        {NOTE_A4, 500}, {0, 5},
+        {NOTE_A4, 500}, {0, 5},
+        {NOTE_A4, 500}, {0, 10},
+        
+        {NOTE_F4, 190}, 
+        {NOTE_C5, 170}, 
+        {NOTE_A4, 500}, 
+        
+        {NOTE_F4, 190},
+        {NOTE_C5, 170},
+        {NOTE_A4, 800}, {0, 10},
+
+        // --- High Part ---
+        {NOTE_E5, 440},
+        {NOTE_E5, 440},
+        {NOTE_E5, 440}, {0, 10},
+        
+        {NOTE_F5, 220}, 
+        {NOTE_D5, 190}, 
+        {NOTE_A4, 440}, 
+        
+        {NOTE_F4, 190}, 
+        {NOTE_C5, 190}, 
+        {NOTE_A4, 800}, {0, 10},
+
+        // --- Bridge ---
+        {NOTE_A5, 190}, {0, 5}, 
+        {NOTE_D5, 500}, {0, 5}, 
+        {NOTE_A5, 190},         
+        
+        {NOTE_AS5, 500}, {0, 5}, 
+        {NOTE_A5, 500}, {0, 5},  
+        
+        {NOTE_F5, 190},          
+        {NOTE_C6, 170},          
+        
+        {NOTE_A5, 500},          
+        {NOTE_F5, 190},          
+        {NOTE_C6, 170},          
+        {NOTE_A5, 800}, {0, 10}, 
+
+        {0, 0}
+    };
+
+    for (int repeat = 0; repeat < 2; repeat++) {
+        
+        if (repeat > 0) {
+            for (volatile int d = 0; d < 5000000; d++);
+        }
+
+        int i = 0;
+        while (song[i][1] != 0) { // Loop sampai durasi 0 (akhir array)
+            uint32_t freq = song[i][0];
+            uint32_t dur = song[i][1];
+
+            if (freq == 0) {
+                // Istirahat (Delay tanpa suara)
+                syscall_tone(0, dur);
+            } else {
+                syscall_tone(freq, dur);
+            }
+            
+            for (volatile int d = 0; d < 80000; d++); 
+            
+            i++;
+        }
+    }
+
+    puts("Music finished.\n", 0x07);
 }
 
 void sleep_frames(uint32_t count) {
@@ -1439,3 +1638,9 @@ void cmd_badapple() {
 
     puts("Bad Apple ended.\n", HEADER_COLOR);
 }
+
+void cmd_shutdown() {
+    puts("System Shutdown...\n", 0x0C);
+    syscall(18, 0, 0, 0);
+}
+

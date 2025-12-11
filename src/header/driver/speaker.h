@@ -19,4 +19,6 @@ void speaker_nosound();
  */
 void speaker_beep();
 
+void speaker_tone(uint32_t frequency, uint32_t duration);
+
 #endif

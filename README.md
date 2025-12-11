@@ -1,37 +1,60 @@
-# tapOS - IF2130 Sistem Operasi 2025/2026
+# 🎌 tapOS - Tahan Posisi Operating System 🎌
 
-![Credit: 朧月](mascot.jpg)
+![Credit: 朧月](tapOS.png)
 
-**tapOS** adalah sebuah sistem operasi sederhana berbasis arsitektur x86 (32-bit) yang dikembangkan sebagai Tugas Besar mata kuliah **IF2130 Sistem Operasi**. OS ini memiliki fitur multitasking, manajemen memori virtual, filesystem EXT2, dan antarmuka *command line* (Shell) yang interaktif.
+<div align="center">
 
-## 👥 Nama Kelompok
-**Kelompok: [Nama Kelompok Kalian]**
+![Arch](https://img.shields.io/badge/Architecture-x86_32bit-darkblue?style=for-the-badge&logo=intel)
+![Language](https://img.shields.io/badge/Language-C_%26_Assembly-blue?style=for-the-badge&logo=c)
+![Status](https://img.shields.io/badge/Status-INVINCIBLE-red?style=for-the-badge)
+![Gang](https://img.shields.io/badge/Team-TOMAN-magenta?style=for-the-badge)
 
-| NIM | Nama Anggota |
+**"Kekuatan sejati bukanlah tentang tidak pernah crash, tapi tentang seberapa kuat kau menahan state saat dunia runtuh di sekitarmu."**
+
+</div>
+
+---
+
+## 👊 The Toman Founders (Kelompok)
+
+**Kelompok: tapOS**
+
+> *"Kita tidak bertarung sendirian. Kita membangun kernel ini bersama-sama!"*
+
+| 🆔 NIM | 👤 Nama Anggota (Divisi 9) |
 | :--- | :--- |
-| 13524009 | Mikhael Benrael Tampubolon |
-| 13524032 | Juan Oloando Simanungkalit |
-| 13524036 | Edward David Rumahorbo |
-| 13524056 | Reinhard Alfonzo Hutabarat |
+| **13524009** | Mikhael Benrael Tampubolon |
+| **13524032** | Juan Oloando Simanungkalit |
+| **13524036** | Edward David Rumahorbo |
+| **13524056** | Reinhard Alfonzo Hutabarat |
+
+---
 
 ## 📑 Daftar Isi
-- [Nama Kelompok](#nama-kelompok)
-- [Daftar Isi](#daftar-isi)
-- [Lore](#lore)
-- [Deskripsi Singkat](#deskripsi-singkat)
-- [Fitur yang Dibuat](#fitur-yang-dibuat)
-  - [Kernel & System](#kernel--system)
-  - [Filesystem](#filesystem)
-  - [User Shell](#user-shell)
-- [Cara Build & Run](#cara-build--run)
-- [Maskot Kelompok](#maskot-kelompok)
+- [Deskripsi Singkat](#-deskripsi-singkat)
+- [Lore & Misi](#lore)
+- [Fitur Utama](#-fitur-yang-dibuat)
+  - [Kernel & System](#-kernel--system)
+  - [Filesystem](#-filesystem)
+  - [User Shell](#-user-shell)
+- [Cara Build & Run](#-cara-build--run)
+
+---
+
+## 🔥 Deskripsi Singkat
+
+**tapOS** adalah sebuah sistem operasi sederhana namun tangguh berbasis arsitektur **x86 (32-bit)** yang dikembangkan sebagai Tugas Besar mata kuliah **IF2130 Sistem Operasi**. tapOS dirancang dari nol (scratch) dimulai dari *bootloader*, *kernel setup*, hingga *user space*. Nama "tapOS" diambil dari frasa "Tahan Posisi" yang menandakan Sistem Operasi ini merupakan benteng pertahanan terakhir untuk merebut tahta Ring 0 dan menjaga integritas memori dari kehancuran total..
+
+Layaknya *Mikey* yang tak terkalahkan, OS ini memiliki **kernel** yang solid. Dilengkapi dengan fitur multitasking, manajemen memori virtual yang cerdas, filesystem EXT2 yang rapi (seperti *Draken* yang mengurus segalanya), dan antarmuka *command line* (Shell) yang interaktif dan responsif.
+
+---
 
 ## 🔮 Lore
 "Satu-satunya cara mengubah masa depan adalah dengan menimpa Memory Address masa lalu."
 
 Semuanya bermula dari rumor perpustakaan itu. Jam 25:00. Lift Labtek V. Tombol lantai 5 yang seharusnya tidak ada.
 
-Ketika **Mikhael**, **Juan**, **Edward**, dan **Reinhard** menekan tombol itu, mereka tidak dibawa ke ruang sekretariat rahasia. Lift itu bergetar hebat, meluncur jatuh menembus batas realitas, bukan ke bawah, tapi *ke dalam*. Ke dalam *Kernel Space*.
+Ketika **Mikhael**, **Juan**, **Edward**, dan **Alfonzo** menekan tombol itu, mereka tidak dibawa ke ruang sekretariat rahasia. Lift itu bergetar hebat, meluncur jatuh menembus batas realitas, bukan ke bawah, tapi *ke dalam*. Ke dalam *Kernel Space*.
 
 Mereka mendarat di **Ganesha District 0x00**, sebuah *wasteland* digital yang hancur lebur. Langitnya berwarna *#0000FF* (Blue Screen of Death). Di sini, waktu tidak berjalan linear, melainkan berputar dalam *infinite loop* penderitaan. Ribuan *Process* tanpa tuan (Zombie Processes) berkeliaran, memangsa *resources* tanpa ampun. Sebuah rezim tiran bernama **"The Bloatware"** menguasai *Global Descriptor Table*, menindas *User Space* dengan alokasi memori yang tidak adil.
 
@@ -43,11 +66,11 @@ Juan, dengan tatapan dingin, membetulkan kacamatanya sembari menggenggam *File D
 
 Edward melangkah maju, tubuhnya dikelilingi aura *Paging* yang tak tertembus. Ia adalah benteng pertahanan terakhir melawan *Segmentation Fault*. "Biar aku yang menahan beban memorinya. Kalian majulah."
 
-Dan Reinhard, sang *Driver Master*, menyeringai lebar sambil menghubungkan jiwanya langsung ke *Port I/O*. "Mesin ini... dia menangis, Mikhael. Dia memohon untuk dibebaskan."
+Dan Alfonzo, sang *Driver Master*, menyeringai lebar sambil menghubungkan jiwanya langsung ke *Port I/O*. "Mesin ini... dia menangis, Mikhael. Dia memohon untuk dibebaskan."
 
 Mereka bukan lagi mahasiswa biasa. Mereka adalah **Toman (TapOS Maniacs)**.
 
-Mereka menyadari kebenaran yang mengerikan: Mereka terjebak dalam *Time Leap*. Setiap kali kode mereka *crash*, setiap kali *Kernel Panic* terjadi, mereka terlempar kembali ke masa lalu—ke baris pertama `main()`. Mereka telah mati ribuan kali. Mereka telah melihat *stack overflow* menenggelamkan dunia ini berulang kali.
+Mereka menyadari kebenaran yang mengerikan: Mereka terjebak dalam *Time Leap*. Setiap kali kode mereka *crash*, setiap kali *Kernel Panic* terjadi, mereka terlempar kembali ke masa lalu, ke baris pertama `main()`. Mereka telah mati ribuan kali. Mereka telah melihat *stack overflow* menenggelamkan dunia ini berulang kali.
 
 Tapi kali ini berbeda.
 
@@ -59,50 +82,65 @@ Pertarungan menduduki *Memory Address 0x00100000* baru saja dimulai.
 
 **Ini bukan sekadar OS. Ini adalah balas dendam kami terhadap dunia yang buggy.**
 
-## 📖 Deskripsi Singkat
-tapOS dirancang dari nol (scratch) dimulai dari *bootloader*, *kernel setup*, hingga *user space*. Sistem ini mendukung eksekusi program pengguna (*ELF executable*), operasi file dasar, dan manajemen proses sederhana. Nama "tapOS" diambil dari [Jelaskan filosofi nama jika ada, atau biarkan kosong].
-
 ## ✨ Fitur yang Dibuat
 
 Berikut adalah daftar fitur yang telah diimplementasikan dalam tapOS:
 
-### Kernel & System
+### 🧠 Kernel & System (The Leader)
+> *Otak dari segalanya. Fondasi yang tak tergoyahkan.*
 * **GDT & IDT**: Global Descriptor Table dan Interrupt Descriptor Table untuk menangani proteksi memori dan interupsi hardware.
 * **Interrupt Handling**: Penanganan interupsi keyboard, timer, dan syscall.
 * **Paging**: Manajemen memori virtual untuk isolasi alamat memori kernel dan user.
-* **Scheduler**: Penjadwalan proses (*Multitasking*) dengan algoritma Round Robin/Priority [Sesuaikan dengan implementasi scheduler.c].
-* **System Calls**: Interface penghubung antara user program dan kernel (total 18+ syscalls).
+* **Scheduler**: Penjadwalan proses (*Multitasking*) dengan algoritma Round Robin.
+* **System Calls**: Interface penghubung antara user program dan kernel.
 
-### Filesystem
+### 🗄️ Filesystem (The Vice-Leader)
+> *Menjaga data tetap terorganisir dan aman.*
 * **EXT2 Support**: Driver untuk membaca dan menulis filesystem EXT2.
 * **CRUD Operations**: Kemampuan membuat folder, menulis file, membaca direktori, dan menghapus file.
 
-### User Shell
-Shell interaktif dengan fitur *autopath* dan *error handling*.
+### 💻 User Shell (The Partner)
+> *Wajah dari tapOS. Tempat user berinteraksi.*
+* **Command Line Interface**: Shell interaktif dengan *history* dan *autocomplete* sederhana.
+* **Built-in Commands**: Utilitas dasar seperti `ls`, `cd`, `cat`, dll.
+* **External Program Execution**: Mampu menjalankan program biner terpisah (ELF/Binary) dari disk.
 
-| Command | Usage | Deskripsi |
-| :--- | :--- | :--- |
-| **Filesystem** | | |
-| `ls` | `ls` | List contents |
-| `cd` | `cd <dir>` | Change directory |
-| `mkdir` | `mkdir <dir>` | Create directory |
-| `cat` | `cat <file>` | Show file content |
-| `rm` | `rm <name>` | Remove file/dir |
-| `cp` | `cp <src> <dst>` | Copy file/dir |
-| `mv` | `mv <src> <dst>` | Move/Rename |
-| `find` | `find <name>` | Search recursively |
-| `grep` | `grep <pat> <f>` | Search text in file |
-| **System** | | |
-| `ps` | `ps` | List processes |
-| `kill` | `kill <pid>` | Kill process |
-| `exec` | `exec <prog>` | Execute program |
-| `export` | `export` | Manage PATH (add/rm/list) |
-| `sh` | `sh <file>` | Run shell script |
-| `clear` | `clear` | Clear screen |
-| `shutdown` | `shutdown` | Turn off system |
-| **Special** | | |
-| `badapple` | `badapple` | Play animation |
-| `help` | `help` | Show this message |
+## 🎮 Command List
+
+Berikut adalah senjata (command) yang bisa kamu gunakan di terminal **tapOS**:
+
+### 📂 File Operations
+| Command | 📝 Deskripsi |
+| :--- | :--- |
+| `ls` | Menampilkan daftar file dan folder di direktori saat ini. |
+| `cd <dir>` | Berpindah direktori (Gunakan `..` untuk kembali). |
+| `mkdir <dir>` | Membuat markas (folder) baru. |
+| `cat <file>` | Membaca isi surat/file teks. |
+| `cp <src> <dst>` | Menyalin file atau folder (rekursif). |
+| `mv <src> <dst>` | Memindahkan atau mengubah nama file/folder. |
+| `rm <file>` | Menghancurkan (menghapus) file atau folder. |
+| `find <name>` | Mencari jejak file secara rekursif. |
+| `grep <pat> <file>` | Mencari pola teks tertentu di dalam file. |
+
+### ⚙️ System Operations
+| Command | 📝 Deskripsi |
+| :--- | :--- |
+| `ps` | Menampilkan daftar anggota (proses) yang sedang aktif. |
+| `kill <pid>` | Menghentikan paksa proses pembangkang berdasarkan PID. |
+| `exec <prog>` | Menjalankan program eksternal dari disk. |
+| `export` | Mengatur Environment Variable (PATH) agar command lebih fleksibel. |
+| `clear` | Membersihkan layar terminal agar kembali bersih. |
+| `clock` | Menampilkan waktu saat ini (CMOS). |
+| `shutdown` | Mematikan sistem operasi (QEMU). |
+
+### 🌟 Special Features (The Toman Spirit)
+| Command | 📝 Deskripsi |
+| :--- | :--- |
+| `badapple` | 🍎 Memainkan animasi legendaris "Bad Apple" (ASCII Art). |
+| `donut` | 🍩 Menampilkan animasi Donut 3D berputar menggunakan matematika *fixed-point*. |
+| `music` | 🎵 Memutar lagu kebanggaan **"Imperial March"** menggunakan PC Speaker. |
+
+---
 
 ## 🚀 Cara Build & Run
 
@@ -127,7 +165,6 @@ Pastikan Anda memiliki *dependencies* berikut: `gcc`, `nasm`, `make`, `genext2fs
 Berikut adalah maskot resmi kelompok kami yang melambangkan semangat tapOS kami:
 
 ![Mascot](mascot.jpg)
-*Credit: 朧月*
 
 ---
 *Dibuat untuk memenuhi Tugas Besar IF2130 Sistem Operasi 2025/2026 - Institut Teknologi Bandung.*
