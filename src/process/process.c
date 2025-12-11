@@ -169,7 +169,40 @@ bool process_destroy(uint32_t pid) {
     struct ProcessControlBlock *pcb = &_process_list[pid-1];
     if (pcb->metadata.state == PROCESS_STATE_TERMINATED) return false;
     
+    struct PageDirectory *current_pd = paging_get_current_page_directory_addr();
+    struct PageDirectory *kernel_pd_phys = (struct PageDirectory*) get_kernel_pd_phys_addr();
+    
+    paging_use_page_directory(kernel_pd_phys);
+
+    PageDirectoryEntry temp_flags = {
+        .present_bit = 1, .write_bit = 1, .use_pagesize_4_mb = 1,
+        .lower_address = ((uint32_t)pcb->context.page_directory_virtual_addr >> 22)
+    };
+    
+    PageDirectoryEntry old_entry = _paging_kernel_page_directory.table[0];
+    
+    _paging_kernel_page_directory.table[0] = temp_flags;
+    flush_single_tlb((void*)0);
+
+    struct PageDirectory *victim_pd_virt = (struct PageDirectory*) 0;
+
+    for (uint32_t i = 0; i < pcb->memory.page_frame_used_count; i++) {
+        void *virt_addr = pcb->memory.virtual_addr_used[i];
+        
+        paging_free_user_page_frame(victim_pd_virt, virt_addr);
+    }
+    _paging_kernel_page_directory.table[0] = old_entry;
+    flush_single_tlb((void*)0);
+
+    paging_free_page_directory(pcb->context.page_directory_virtual_addr);
+
     pcb->metadata.state = PROCESS_STATE_TERMINATED;
+    pcb->memory.page_frame_used_count = 0;
+    
+    if (current_pd != pcb->context.page_directory_virtual_addr) {
+        paging_use_page_directory(current_pd);
+    }
+
     return true;
 }
 
